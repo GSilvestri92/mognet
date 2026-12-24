@@ -38,7 +38,7 @@ Unknown options are errors; `--` ends the options.
 |---|---|---|
 | Claude | refused | only with `--full` and the user's own permissions |
 | agy | refused; **possible** through commands with `work on` | only with `work on` |
-| Codex | **possible**: seen on Windows with the `unelevated` sandbox | run by Codex |
+| Codex | **possible**: seen on Windows with the `unelevated` sandbox; asked first with `work ask` | run by Codex; asked first with `work ask` |
 
 ## The hook
 
@@ -79,6 +79,16 @@ With `mognet work on`, when Claude has less than 20% left, the hook hands its wo
 With none left, the work stays with Claude. `mognet work off` applies to open conversations too.
 
 A turn can last 30 minutes, with nothing shown until it ends. If the agent stops halfway, Claude is not started on top of its changes: write "continue" to resume.
+
+### Approving commands
+
+With `mognet work ask` the work goes through `codex app-server`, which stops and waits for an answer; `codex exec` cannot. OpenAI marks it as experimental. Codex runs with the `untrusted` policy, which asks for every command, and mognet decides which requests reach you.
+
+- **Not asked:** edits to files inside the folder, and a single plain read of it (`Get-Content`, `Get-ChildItem`, `Select-String`, `rg`, `git status`, `git diff`, `git log`). Pipes, variables and paths outside the folder make it a question.
+- **Never remembered:** commands that mention push, merge, publish, deploy, release or `gh`. This goes by words, so a script that publishes under another name can be remembered.
+- **Refused without asking:** requests from MCP servers, and any other kind of request.
+- Rules you saved in Codex itself (`~/.codex/rules`) still apply, and can allow commands without a question. mognet adds none.
+- The 30 minutes of a turn include the time spent waiting for you.
 
 ## Cartographer KB
 

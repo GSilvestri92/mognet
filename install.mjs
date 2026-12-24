@@ -95,15 +95,22 @@ export function status(name) {
   }
 }
 
+const WORK = {
+  off: 'off',
+  on: 'Codex, then agy: they may edit files and run commands in git repositories, and can also write outside them',
+  ask: 'Codex only: it may edit files in git repositories, and a window asks you before it runs commands or changes files elsewhere',
+};
+
 // Standing consent, off by default: when Claude is short of quota, the hook lets Codex, or agy after it, do its work, files included.
+// With `ask` only Codex, which stops for the user's yes before running commands.
 export function work(mode) {
   const config = join(STATE_DIR, 'config.json');
   if (mode !== undefined) {
-    if (mode !== 'off' && mode !== 'on') throw new Error('usage: node mognet.mjs work [on|off]');
+    if (!Object.hasOwn(WORK, mode)) throw new Error('usage: node mognet.mjs work [on|ask|off]');
     // An older hook has a shorter timeout, after which Claude would start while the other agent is still writing.
-    if (mode === 'on' && isOn(read(places.claude.file)?.hooks?.UserPromptSubmit ?? [])) hook('on');
+    if (mode !== 'off' && isOn(read(places.claude.file)?.hooks?.UserPromptSubmit ?? [])) hook('on');
     writeJson(config, { ...readJson(config, {}), work: mode });
   }
-  const on = readJson(config, {})?.work === 'on';
-  console.log(`Work when Claude is short of quota: ${on ? 'Codex, then agy: they may edit files and run commands in git repositories, and can also write outside them' : 'off'}`);
+  const saved = readJson(config, {})?.work ?? 'off';
+  console.log(`Work when Claude is short of quota: ${Object.hasOwn(WORK, saved) ? WORK[saved] : WORK.off}`);
 }

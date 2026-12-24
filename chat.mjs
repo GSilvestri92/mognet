@@ -1,6 +1,7 @@
 // A conversation stays with the subscription and model that took its first prompt.
 import { createInterface } from 'node:readline';
 import { agents } from './agents.mjs';
+import { check } from './check.mjs';
 import { RESERVE } from './config.mjs';
 import { resolveWrite, wantsWrite } from './permissions.mjs';
 import { isNewTask, isPrivate, left, route } from './route.mjs';
@@ -10,7 +11,7 @@ function label(name, s, auto = false) {
   const permission = auto ? 'auto-write' : s.write && 'can edit files';
   return [name, s.model, s.effort && `effort ${s.effort}`, name !== 'local' && permission].filter(Boolean).join(' / ');
 }
-const usage = 'usage: node mognet.mjs ask [--new] [--full] [--auto|--write|--read-only] [--to claude|codex|agy|local] [--model <name>] "<prompt>"';
+const usage = 'usage: node mognet.mjs ask [--new] [--full] [--check] [--auto|--write|--read-only] [--to claude|codex|agy|local] [--model <name>] "<prompt>"';
 
 // One turn: the open conversation goes on; with none, or with --new, the router chooses.
 // `confirm` asks the user a yes/no question; without it nobody can be asked.
@@ -26,7 +27,7 @@ export async function turn(prompt, options = {}, confirm) {
   let name = options.to ?? state.current;
   let picked = {};
   if (!name) {
-    picked = await route(prompt);
+    picked = await route(prompt, { write: options.write });
     name = picked.to;
     // The local model cannot edit files; a private request stays there all the same.
     if (name === 'local' && !isPrivate(prompt) && (options.write || (auto && wantsWrite(prompt)))) {
@@ -60,6 +61,20 @@ export async function turn(prompt, options = {}, confirm) {
   save(cwd, state);
   console.log(answer);
   console.error(`\n[${label(name, active, auto)}]`);
+  const exchange = { name, prompt, answer, s: active };
+  if (options.check) await verify(exchange, confirm);
+  return exchange;
+}
+
+// The answer is already printed and saved: a check that fails only says so.
+async function verify(exchange, confirm) {
+  try {
+    const { to, model, verdict, cut } = await check(exchange, confirm);
+    console.log(`\n--- checked by ${label(to, { model })} ---\n${verdict}`);
+    if (cut) console.error('[the text was too long: only the first part was checked]');
+  } catch (e) {
+    console.error(`[not checked: ${e.message}]`);
+  }
 }
 
 export function parse(argv) {
@@ -76,7 +91,7 @@ export function parse(argv) {
       if (!value?.trim() || value.startsWith('--')) throw new Error(`missing value for ${arg}`);
       if (arg === '--to' && !Object.hasOwn(agents, value)) throw new Error(`unknown destination: ${value}`);
       options[arg.slice(2)] = value;
-    } else if (['--new', '--full', '--write', '--auto'].includes(arg)) options[arg.slice(2)] = true;
+    } else if (['--new', '--full', '--write', '--auto', '--check'].includes(arg)) options[arg.slice(2)] = true;
     else if (arg === '--read-only') options.readOnly = true;
     else if (arg.startsWith('--')) throw new Error(`unknown option: ${arg}`);
     else words.push(arg);
@@ -122,7 +137,7 @@ export function setAuto(value, revoke = false) {
   console.error(`[auto mode: ${state.auto ? 'on' : 'off'}${current ? ` / ${label(state.current, current, state.auto)}` : ''}]`);
 }
 
-// Interactive loop: type, read, type again. /new, /to <name> [prompt], /write on|off, /auto on|off, /exit.
+// Interactive loop: type, read, type again. /new, /to <name> [prompt], /write on|off, /auto on|off, /check, /exit.
 export async function chat(argv = []) {
   const { options, prompt } = parse(argv);
   if (prompt || Object.keys(options).some((key) => !['auto', 'readOnly'].includes(key))) {
@@ -131,8 +146,9 @@ export async function chat(argv = []) {
   if (options.readOnly) setAuto(false, true);
   else if (options.auto) setAuto(true);
   const lines = createInterface({ input: process.stdin, output: process.stderr, prompt: '> ' });
-  console.error('/new starts over, /to <claude|codex|agy|local> <prompt> forces a destination, /write on|off, /auto on|off, /exit leaves.');
+  console.error('/new starts over, /to <claude|codex|agy|local> <prompt> forces a destination, /check has another model check the last answer, /write on|off, /auto on|off, /exit leaves.');
   let closed = false;
+  let last; // the exchange /check looks at; kept in memory only
   lines.on('close', () => (closed = true));
   lines.prompt();
   // One iterator for both the prompts and the answers to questions, so that no line is read twice.
@@ -146,13 +162,19 @@ export async function chat(argv = []) {
     const [first, ...rest] = next.value.trim().split(/\s+/);
     try {
       if (first === '/exit') break;
-      else if (first === '/new') reset();
+      else if (first === '/new') {
+        reset();
+        last = undefined;
+      } else if (first === '/check') {
+        if (!last) throw new Error('nothing to check: no answer yet in this chat');
+        await verify(last, confirm);
+      }
       else if (first === '/write' || first === '/auto') {
         if (rest.length !== 1 || !['on', 'off'].includes(rest[0])) throw new Error(`usage: ${first} on|off`);
         if (first === '/write') setWrite(rest[0] === 'on');
         else setAuto(rest[0] === 'on');
-      } else if (first === '/to') await turn(rest.slice(1).join(' '), { to: rest[0] }, confirm);
-      else if (first) await turn(next.value.trim(), {}, confirm);
+      } else if (first === '/to') last = await turn(rest.slice(1).join(' '), { to: rest[0] }, confirm);
+      else if (first) last = await turn(next.value.trim(), {}, confirm);
     } catch (e) {
       console.error(e.message);
     }

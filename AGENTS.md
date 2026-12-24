@@ -7,6 +7,7 @@ Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md]
 - `mognet.mjs`: CLI commands and `doctor`
 - `chat.mjs`: turns and the interactive loop
 - `agents.mjs`: one function per vendor
+- `check.mjs`: second opinion from another model family (`--check`, `/check`)
 - `permissions.mjs`: write consent
 - `state.mjs`: saved conversations per folder
 - `route.mjs`: destination choice and private-text detection

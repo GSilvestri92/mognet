@@ -89,12 +89,13 @@ If the other model fails, Claude answers instead. Private text is not sent to Cl
 node mognet.mjs route "<prompt>"
 ```
 
-`route` only shows the choice. `chat` (which takes `--auto` and `--read-only`) runs an interactive loop: the first prompt is routed, and follow-ups stay in the same conversation. Inside `chat`, `/new` starts over, `/to <name> <prompt>` forces a destination, `/write` and `/auto` take only `on` or `off`, and `/exit` leaves.
+`route` only shows the choice. `chat` (which takes `--auto` and `--read-only`) runs an interactive loop: the first prompt is routed, and follow-ups stay in the same conversation. Inside `chat`, `/new` starts over, `/to <name> <prompt>` forces a destination, `/check` [checks the last answer](#checking-an-answer), `/write` and `/auto` take only `on` or `off`, and `/exit` leaves.
 
 1. Fixed rules: private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local on the first prompt. On follow-ups or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. Detection is by pattern, so it can miss some. A request naming both Codex and Gemini goes to Claude.
 2. `nimble` chooses. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
 3. A simple request gets Haiku, or low effort.
 4. A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see [RULES.md](RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, mognet stops.
+5. Quota about to expire is used first: when another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when `nimble` was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from Claude for this reason.
 
 Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. On a follow-up that looks like a different task, a line suggests `/new`.
 
@@ -111,6 +112,20 @@ node mognet.mjs ask "and how would you fix it?"
 Conversations, write consent and auto mode belong to the folder where mognet is run; another folder starts its own. The first prompt names the destination (`--to claude|codex|agy|local`, optionally `--model`); follow-ups stay in that conversation, with that model, until `--to` names another. Switching back resumes the earlier one.
 
 Unknown options are errors; `--` ends the options. `session` lists the current folder's conversations with the command that opens each in its own CLI; `new` forgets that folder's conversations. State is in `~/.mognet/session.json`. Local conversations are saved there in clear, without the content of attached files; `new` removes them.
+
+## Checking an answer
+
+```powershell
+node mognet.mjs ask --check "why does this test fail?"
+```
+
+`--check` has a model of another family (Claude, GPT or Gemini) look for mistakes in the answer. It prints `OK` or `PROBLEMS` with the evidence. In `chat`, `/check` does the same for the last answer.
+
+- The checker is the other family whose weekly quota is about to expire, else the one with most left. It needs 20%; with none available the answer is kept and marked as not checked.
+- It works read-only, in a separate conversation that is not saved. If the first model could edit files, the checker also gets the uncommitted changes.
+- mognet asks before sending a local model's answer, or anything that looks private, to the checker. Without a terminal it is not sent.
+- A check is a second full call, so it uses quota of the other subscription. It can be wrong too: nothing is corrected automatically.
+- For `agy` the text is cut at 20,000 characters, for the others at 100,000; mognet says so when it happens.
 
 ## Writing files
 

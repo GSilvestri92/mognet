@@ -1,7 +1,9 @@
-// Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota.
+// Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota:
+// away from a destination that is short, towards one whose week is about to end unused.
 import { join } from 'node:path';
-import { OLLAMA, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
+import { EXPIRING, OLLAMA, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
 import { kbTools } from './kb.mjs';
+import { wantsWrite } from './permissions.mjs';
 import { quota } from './quota.mjs';
 
 const MODEL = 'nimble';
@@ -39,7 +41,7 @@ async function decide(state, questions, timeout = 120000) {
   return body.answers;
 }
 
-// `sure`: the confidence needed to leave Claude.
+// `sure`: the confidence needed to leave Claude. `clear` in the result: the model decided, with that confidence.
 export async function classify(prompt, { sure = SURE, timeout } = {}) {
   if (isPrivate(prompt)) return { to: 'local', simple: false, reason: 'rule: private words' };
   if (COORDINATE.test(prompt)) return { to: 'claude', simple: false, reason: 'rule: coordinates other agents' };
@@ -54,7 +56,7 @@ export async function classify(prompt, { sure = SURE, timeout } = {}) {
     // The local model cannot read the KB.
     if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', simple, reason: 'rule: needs the KB' };
     if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', simple, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
-    return { to: choice, simple, reason: `${MODEL} ${confidence.toFixed(2)}` };
+    return { to: choice, simple, clear: true, reason: `${MODEL} ${confidence.toFixed(2)}` };
   } catch (e) {
     return { to: 'claude', simple: false, reason: `no decision: ${e.message}` };
   }
@@ -74,44 +76,73 @@ export async function isNewTask(previous, next) {
 
 const cacheFile = join(STATE_DIR, 'quota.json');
 
-// Lowest remaining percentage over the windows that apply, cached for five minutes. null = not readable.
+// The windows that apply, cached for five minutes. Empty = not readable.
 // `cached`: whatever the cache holds, however old, without calling a CLI.
-export async function left(who, group = '', { cached = false } = {}) {
+async function windows(who, group = '', { cached = false } = {}) {
   let entry = readJson(cacheFile, {})[who];
-  if (cached && !entry) return null;
+  if (cached && !entry) return [];
   if (!cached && (!entry || Date.now() - entry.at > 300000)) {
     try {
       entry = { at: Date.now(), rows: await quota[who]() };
     } catch {
-      return null;
+      return [];
     }
     // Read again: another process may have saved another vendor meanwhile.
     writeJson(cacheFile, { ...readJson(cacheFile, {}), [who]: entry });
   }
-  const values = entry.rows.filter((r) => r.window.startsWith(group)).map((r) => r.left);
+  return entry.rows.filter((r) => r.window.startsWith(group));
+}
+
+// Lowest remaining percentage over the windows that apply. null = not readable.
+export async function left(who, group, options) {
+  const values = (await windows(who, group, options)).map((r) => r.left);
   return values.length ? Math.min(...values) : null;
 }
 
-// Where to go when the first choice is short of quota.
+// The weekly window about to reset with much of it unused, as { left, hours }, or null. With more than one
+// weekly window all must be so: the tightest is the real limit.
+export async function expiring(who, group, options) {
+  const weekly = (await windows(who, group, options)).filter((r) => r.resetsAt)
+    .map((r) => ({ left: r.left, hours: (r.resetsAt - Date.now()) / 3600000 }));
+  if (!weekly.length || !weekly.every((w) => w.hours > 0 && w.hours <= EXPIRING.hours && w.left >= EXPIRING.left)) return null;
+  return weekly.reduce((a, b) => (b.left < a.left ? b : a));
+}
+
+// Where else a request can go. `short`: only when the first choice is short of quota, because it does that work worse.
 const fallbacks = {
   claude: [{ to: 'agy', model: 'claude-sonnet-5-5-medium', group: 'Claude' }, { to: 'codex' }],
   codex: [{ to: 'claude' }, { to: 'agy', model: 'claude-sonnet-5-5-medium', group: 'Claude' }],
-  agy: [{ to: 'claude' }, { to: 'codex' }],
+  agy: [{ to: 'claude' }, { to: 'codex', short: true }],
 };
 
 // The model and effort that match how hard the request looks.
 const sized = (to, simple) => (!simple ? {} : to === 'claude' ? { model: 'haiku' } : to === 'local' ? {} : { effort: 'low' });
 
-// `options` ({ sure, timeout, cached }) are for the hook, which must decide quickly.
+// `options`: { sure, timeout, cached } are for the hook, which must decide quickly; `write` when the user allowed writing.
 export async function route(prompt, options = {}) {
   const picked = await classify(prompt, options);
   const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.simple) };
   if (picked.to === 'local') return result;
   const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '', options);
-  if (own === null || own >= RESERVE) return result;
+  if (own === null) return result;
+  const short = own < RESERVE;
+  // Quota about to expire moves only what the model was sure about and what changes no files. The hook
+  // answers read-only, so there a prompt meant for Claude stays with Claude.
+  if (!short && (!picked.clear || options.write || wantsWrite(prompt) || (options.cached && picked.to === 'claude')
+    || await expiring(picked.to, picked.to === 'agy' ? 'Gemini' : '', options))) return result;
+  const others = await Promise.all(fallbacks[picked.to].filter((next) => short || !next.short)
+    .map(async (next) => ({ ...next, soon: await expiring(next.to, next.group, options) })));
+  if (!short) {
+    for (const next of others) {
+      if (!next.soon || await left(next.to, next.group, options) < RESERVE) continue;
+      return { to: next.to, ...(next.model ? { model: next.model } : sized(next.to, picked.simple)),
+        reason: `${picked.reason}; ${next.to} resets in ${Math.ceil(next.soon.hours)}h with ${next.soon.left}% left` };
+    }
+    return result;
+  }
   let best = { ...result, spare: own };
-  for (const next of fallbacks[picked.to]) {
-    const spare = await left(next.to, next.group ?? '', options);
+  for (const next of others.sort((a, b) => Boolean(b.soon) - Boolean(a.soon))) {
+    const spare = await left(next.to, next.group, options);
     if (spare === null || spare <= best.spare) continue;
     best = { to: next.to, ...(next.model ? { model: next.model } : sized(next.to, picked.simple)), spare };
     if (spare >= RESERVE) break;

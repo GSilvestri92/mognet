@@ -9,6 +9,7 @@ const temp = mkdtempSync(join(tmpdir(), 'mognet-quota-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 // Every state file goes to a throwaway home, and ~/.local/bin there is empty: bin() returns the bare names.
 process.env.HOME = process.env.USERPROFILE = temp;
+process.env.TZ = 'Europe/Rome';
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
 // Each fake checks its arguments and answers as the real CLI does; FAKE_<NAME> changes how.
@@ -70,10 +71,18 @@ const when = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'short', ti
 
 test('parseClaude reads session and week, with the reset and without the time zone', () => {
   const text = 'Usage\r\n\r\nCurrent session: 72% used · resets Dec 24, 4:50am (Europe/Rome)\r\nCurrent week (all models): 21% used · resets Dec 25, 3am (Europe/Rome)\r\n';
-  assert.deepEqual(parseClaude(text), [
+  assert.deepEqual(parseClaude(text, new Date('2026-12-24T03:00:00Z')), [
     { who: 'claude', window: 'session', left: 28, reset: 'Dec 24, 4:50am' },
-    { who: 'claude', window: 'week (all models)', left: 79, reset: 'Dec 25, 3am' },
+    { who: 'claude', window: 'week (all models)', left: 79, reset: 'Dec 25, 3am', resetsAt: Date.parse('2026-12-25T02:00:00Z') },
   ]);
+});
+
+test('parseClaude finds the year of a weekly reset, and leaves out a date it cannot place', () => {
+  const at = (reset, now) => parseClaude(`Current week (all models): 1% used · resets ${reset}`, new Date(now))[0].resetsAt;
+  assert.equal(at('Jan 2, 12:30am (Europe/Rome)', '2026-12-30T12:00:00Z'), Date.parse('2027-01-01T23:30:00Z'));
+  assert.equal(at('Dec 25, 12pm', '2026-12-24T12:00:00Z'), Date.parse('2026-12-25T11:00:00Z'));
+  assert.equal(at('Dec 25, 3am (America/New_York)', '2026-12-24T12:00:00Z'), undefined);
+  assert.equal(at('tomorrow', '2026-12-24T12:00:00Z'), undefined);
 });
 
 test('parseClaude accepts a window with no reset and a reset with no time zone', () => {
@@ -95,7 +104,7 @@ test('parseCodex turns minutes into hours or days, left into 100 minus used, and
     secondary: { usedPercent: 60.5, windowDurationMins: 10080, resetsAt: 1799107200 },
   }), [
     { who: 'codex', window: '5 hours', left: 75, reset: when(1798675200 * 1000) },
-    { who: 'codex', window: '7 days', left: 39.5, reset: when(1799107200 * 1000) },
+    { who: 'codex', window: '7 days', left: 39.5, reset: when(1799107200 * 1000), resetsAt: 1799107200000 },
   ]);
 });
 
@@ -116,7 +125,7 @@ test('parseCodex throws without windows, without a numeric percentage or without
 test('parseAgy reads tab separated groups, with and without a reset date', () => {
   const text = 'Gemini\tWeekly Limit Remaining\t92%\t2026-12-30T08:00:00Z\r\nClaude and GPT models\tWeekly Limit Remaining\t40%\t\r\n\r\n';
   assert.deepEqual(parseAgy(text), [
-    { who: 'agy', window: 'Gemini, Weekly', left: 92, reset: when('2026-12-30T08:00:00Z') },
+    { who: 'agy', window: 'Gemini, Weekly', left: 92, reset: when('2026-12-30T08:00:00Z'), resetsAt: Date.parse('2026-12-30T08:00:00Z') },
     { who: 'agy', window: 'Claude and GPT models, Weekly', left: 40, reset: '' },
   ]);
 });
@@ -152,7 +161,7 @@ test('run resolves to stdout and stderr of a vendor CLI', async () => {
 test('quota.codex asks the app server, skipping lines that are not JSON', async () => {
   assert.deepEqual(await quota.codex(), [
     { who: 'codex', window: '5 hours', left: 75, reset: when(1798675200 * 1000) },
-    { who: 'codex', window: '7 days', left: 40, reset: when(1799107200 * 1000) },
+    { who: 'codex', window: '7 days', left: 40, reset: when(1799107200 * 1000), resetsAt: 1799107200000 },
   ]);
 });
 

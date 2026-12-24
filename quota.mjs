@@ -19,14 +19,27 @@ export function run(name, args) {
 }
 
 const when = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
-const row = (who, window, left, reset = '') => ({ who, window, left, reset });
+// `resetsAt` (milliseconds) is kept only for windows of a day or more: a 5-hour one always resets soon.
+const row = (who, window, left, reset = '', resetsAt) => ({ who, window, left, reset, ...(resetsAt && { resetsAt }) });
 
 // `Current session: 72% used · resets Dec 24, 4:50am (Europe/Rome)`; the reset and the time zone may be missing.
-const CLAUDE_LINE = /^[ \t]*Current (.+?): (\d+(?:\.\d+)?)% used(?:[ \t]+\S+[ \t]+resets (.+?))?(?:[ \t]+\([^()\n]*\))?[ \t\r]*$/gm;
+const CLAUDE_LINE = /^[ \t]*Current (.+?): (\d+(?:\.\d+)?)% used(?:[ \t]+\S+[ \t]+resets (.+?))?(?:[ \t]+\(([^()\n]*)\))?[ \t\r]*$/gm;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function parseClaude(text) {
+// `Dec 25, 3am` as a time; undefined when it is written otherwise or in another time zone than this computer's.
+function claudeReset(text, zone, now) {
+  const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2})(?::(\d{2}))?(am|pm)$/.exec(text ?? '');
+  if (!m || !MONTHS.includes(m[1]) || (zone && zone !== Intl.DateTimeFormat().resolvedOptions().timeZone)) return undefined;
+  const hour = (Number(m[3]) % 12) + (m[5] === 'pm' ? 12 : 0);
+  const at = new Date(now.getFullYear(), MONTHS.indexOf(m[1]), Number(m[2]), hour, Number(m[4] ?? 0));
+  // The year is not written: a date months ago is in the next one.
+  if (now - at > 180 * 86400000) at.setFullYear(at.getFullYear() + 1);
+  return at.getTime();
+}
+
+export function parseClaude(text, now = new Date()) {
   const rows = [...String(text ?? '').matchAll(CLAUDE_LINE)]
-    .map(([, window, used, reset]) => row('claude', window, 100 - Number(used), reset));
+    .map(([, window, used, reset, zone]) => row('claude', window, 100 - Number(used), reset, window.startsWith('week') ? claudeReset(reset, zone, now) : undefined));
   if (!rows.length || rows.some((r) => !Number.isFinite(r.left))) throw new Error('unexpected /usage output');
   return rows;
 }
@@ -40,7 +53,8 @@ export function parseCodex(limits) {
     throw new Error('unexpected account/rateLimits/read answer');
   }
   return windows.map((w) => row('codex', span(w.windowDurationMins), 100 - w.usedPercent,
-    Number.isFinite(w.resetsAt) ? when(w.resetsAt * 1000) : ''));
+    Number.isFinite(w.resetsAt) ? when(w.resetsAt * 1000) : '',
+    w.windowDurationMins >= 1440 && Number.isFinite(w.resetsAt) ? w.resetsAt * 1000 : undefined));
 }
 
 // Tab separated: group, "Weekly Limit Remaining", "92%", and an ISO date that may be missing.
@@ -50,7 +64,8 @@ export function parseAgy(text) {
       if (!/^\d+(?:\.\d+)?%$/.test(left.trim())) throw new Error('unexpected `agy usage` output');
       const date = reset.trim() ? new Date(reset.trim()) : null;
       if (date && Number.isNaN(date.getTime())) throw new Error('unexpected `agy usage` output');
-      return row('agy', `${group.trim()}, ${window.trim().replace(/ Limit Remaining$/, '')}`, Number(left.trim().slice(0, -1)), date ? when(date) : '');
+      return row('agy', `${group.trim()}, ${window.trim().replace(/ Limit Remaining$/, '')}`, Number(left.trim().slice(0, -1)), date ? when(date) : '',
+        /week/i.test(window) ? date?.getTime() : undefined);
     });
   if (!rows.length) throw new Error('unexpected `agy usage` output');
   return rows;

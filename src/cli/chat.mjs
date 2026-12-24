@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { agents } from '../agents/agents.mjs';
+import { typed } from '../config.mjs';
 import { route } from '../routing/route.mjs';
 import { forget, load, save } from '../state.mjs';
 import { label, turn, verify } from './turn.mjs';
@@ -130,7 +131,7 @@ export function session() {
   const { current, auto, sessions } = load(process.cwd());
   if (auto) console.log('auto mode: on');
   if (!Object.keys(sessions).length) return console.log('no open conversation');
-  const open = { claude: 'claude --resume', codex: 'codex.cmd resume', agy: 'agy.cmd --conversation' };
+  const open = { claude: 'claude --resume', codex: `${typed('codex')} resume`, agy: `${typed('agy')} --conversation` };
   for (const [name, s] of Object.entries(sessions)) {
     console.log(`${name === current ? '*' : ' '} ${label(name, s, auto)}  in ${s.cwd}${open[name] ? `\n    open it: ${open[name]} ${s.id}` : ''}`);
   }

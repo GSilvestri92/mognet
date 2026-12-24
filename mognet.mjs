@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Remaining quota and settings of the local agent tools, read only through their official CLIs.
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { OLLAMA } from './src/config.mjs';
+import { OLLAMA, typed } from './src/config.mjs';
 import { quota, run } from './src/agents/quota.mjs';
 import { hook, status, work } from './src/hooks/install.mjs';
 import { kb } from './src/kb.mjs';
@@ -46,11 +46,11 @@ async function doctor() {
   }
   await attempt('Claude Code logged in with a subscription', 'claude auth login', async () => JSON.parse((await run('claude', ['auth', 'status'])).stdout).authMethod === 'claude.ai');
   // Codex may print its login status on stderr.
-  await attempt('Codex logged in with ChatGPT', 'codex.cmd login', async () => {
+  await attempt('Codex logged in with ChatGPT', `${typed('codex')} login`, async () => {
     const { stdout, stderr } = await run('codex', ['login', 'status']);
     return `${stdout}${stderr}`.includes('ChatGPT');
   });
-  await attempt('agy logged in', 'run `agy.cmd usage` to see why; if it asks for it, agy.cmd login', async () => (await run('agy', ['models'])).stdout.includes('gemini'));
+  await attempt('agy logged in', `run \`${typed('agy')} usage\` to see why; if it asks for it, ${typed('agy')} login`, async () => (await run('agy', ['models'])).stdout.includes('gemini'));
 
   const context = Number(userEnv('OLLAMA_CONTEXT_LENGTH') ?? 0);
   check(context >= 64000, `Ollama context length ${context || 'default (4k on a 16 GB GPU)'}`, 'node mognet.mjs context 65536');
@@ -115,7 +115,7 @@ async function main([command = 'quota', ...args]) {
   }
 }
 
-// Run as a program; a test that imports this file only gets the exports.
+// Run as a program, also through the link that `npm link` makes; a test that imports this file only gets the exports.
 const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-const isMain = import.meta.main ?? (Boolean(process.argv[1]) && same(fileURLToPath(import.meta.url), resolve(process.argv[1])));
+const isMain = import.meta.main ?? (Boolean(process.argv[1]) && same(realpathSync(fileURLToPath(import.meta.url)), realpathSync(process.argv[1])));
 if (isMain) await main(process.argv.slice(2));

@@ -5,6 +5,7 @@
   "description": "Routes work across the Claude, ChatGPT and Google subscriptions and a local Ollama model.",
   "license": "MIT",
   "type": "module",
+  "bin": { "mognet": "mognet.mjs" },
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test" }
 }

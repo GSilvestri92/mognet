@@ -76,9 +76,10 @@ beforeEach(() => {
 
 test('a first prompt that fits Gemini is blocked with its answer, read-only', () => {
   const out = send('search the web for the latest news');
-  assert.deepEqual(Object.keys(out), ['decision', 'reason']);
+  assert.deepEqual(Object.keys(out), ['decision', 'reason', 'systemMessage']);
   assert.equal(out.decision, 'block');
-  assert.match(out.reason, /^agy says so\n\n\[mognet: agy - nimble 0\.90\. Read-only.*start with "codex:" to ask Codex\.\]$/);
+  assert.equal(out.systemMessage, '\x1b[1mGemini answered, through mognet. Nothing went wrong.\x1b[0m\n\nagy says so\n');
+  assert.match(out.reason, /^\[mognet: agy - nimble 0\.90\. Read-only.*start with "codex:" to ask Codex\.\]$/);
   assert.match(calls()[0].args, /"deny":\["write_file\(\*\)","command\(\*\)"\]/);
 });
 
@@ -97,7 +98,8 @@ test('Codex keeps its own work, project work, doubts and requests to coordinate 
 test('when Codex is short of quota Claude answers a review, but project work and doubts stay', () => {
   quota(10);
   const out = send('review this', { FAKE_CHOICE: 'codex' });
-  assert.match(out.reason, /^claude says perché\n\n\[mognet: claude - nimble 0\.90; codex has 10% left/);
+  assert.match(out.systemMessage, /^\S+Claude answered, .*\n\nclaude says perché\n$/);
+  assert.match(out.reason, /^\[mognet: claude - nimble 0\.90; codex has 10% left/);
   assert.equal(calls()[0].command, 'claude');
   assert.match(calls()[0].args, /--permission-mode default .*--tools Read,Glob,Grep,WebSearch,WebFetch --allowedTools WebSearch,WebFetch(?!,)/);
   assert.equal(calls()[0].prompt, 'review this');
@@ -169,6 +171,13 @@ test('only people in the CLI, the editor or the desktop app are routed', () => {
   assert.equal(calls().length, before);
 });
 
+test('outside the terminal the answer is plain text in the reason', () => {
+  written({ source: 'vscode', originator: 'codex_vscode' });
+  const out = send('search the web');
+  assert.deepEqual(Object.keys(out), ['decision', 'reason']);
+  assert.match(out.reason, /^agy says so\n\n\[mognet: agy/);
+});
+
 test('commands, images, skills and plugins are not routed', () => {
   for (const prompt of ['/status', '!ls', '# Context from my IDE setup', '<task>x</task>', '[Image #1] what is this?', '$deploy now', 'use [$deploy](C:/x) now', 'codex: hello']) {
     forget();
@@ -184,7 +193,7 @@ test('if the other model fails, Codex answers and the user is told', () => {
 });
 
 test('private text is answered locally and never reaches Codex or another agent by itself', () => {
-  assert.match(send('password=hunter2 is it strong?').reason, /^local answer/);
+  assert.match(send('password=hunter2 is it strong?').systemMessage, /The local model answered[\s\S]*local answer/);
   const back = send('codex: hello');
   assert.match(back.systemMessage, /not passed to Codex/);
   assert.doesNotMatch(JSON.stringify(back), /hunter2|local answer/);

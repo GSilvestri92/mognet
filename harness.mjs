@@ -2,8 +2,10 @@
 // Each one: `home`, its own agent, which keeps every prompt that no other destination clearly fits; `label`, its name
 // in messages; `ignore`, prompts never routed; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
 // model when quota is low; `read(input, session)`, null to do nothing at all, else { attended: a person is typing,
-// answered: this session is no longer at its first prompt, size: tokens of context }; and `write(result)`, the output.
+// answered: this session is no longer at its first prompt, size: tokens of context }; and `write(result, seen)`,
+// the output, where `seen` is what `read` returned.
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
+import { toAnsi } from './markdown.mjs';
 
 const print = (value) => writeSync(1, JSON.stringify(value) + '\n');
 
@@ -65,9 +67,24 @@ function codexTranscript(path) {
   try { first = JSON.parse(text.slice(0, text.indexOf('\n') + 1)); } catch { return nobody; }
   const { source, originator } = first?.type === 'session_meta' && first.payload ? first.payload : {};
   return {
+    terminal: /^codex(?:-tui|_cli_rs)$/.test(originator),
     attended: ['cli', 'vscode'].includes(source) && /^(?:codex-tui|codex_cli_rs|codex_vscode|Codex .+)$/.test(originator),
     answered: text.includes('"role":"assistant"'),
   };
+}
+
+const NAMES = { claude: 'Claude', agy: 'Gemini', local: 'The local model' };
+
+// Codex heads every blocked prompt with a red "Blocked by hook" and shows Markdown as written. Its terminal applies
+// ANSI styles, only in `systemMessage`, so there the answer goes in that field and says whose it is. The editor and
+// the desktop app are not known to apply them, and get the plain text.
+function codexWrite(result, { terminal }) {
+  if (!terminal || !result.reply) return write(result);
+  const { from, answer, note } = result.reply;
+  let text;
+  // Failing here would let the prompt through to Codex, private or not.
+  try { text = toAnsi(answer); } catch { return write(result); }
+  print({ decision: 'block', reason: note, systemMessage: `\x1b[1m${NAMES[from]} answered, through mognet. Nothing went wrong.\x1b[0m\n\n${text}\n` });
 }
 
 const codex = {
@@ -78,12 +95,12 @@ const codex = {
   work: false,
   read(input, session) {
     if (input.agent_id) return null; // a subagent, with its parent's session id
-    const { attended, answered } = codexTranscript(input.transcript_path);
+    const { attended, answered, terminal } = codexTranscript(input.transcript_path);
     // `own` is mognet's own record that Codex got a prompt of this session. The transcript covers the sessions
     // that mognet has not seen, or has forgotten.
-    return attended ? { attended, answered: Boolean(session.own) || answered, size: 0 } : null;
+    return attended ? { attended, answered: Boolean(session.own) || answered, size: 0, terminal } : null;
   },
-  write,
+  write: codexWrite,
 };
 
 export const harnesses = { claude, codex };

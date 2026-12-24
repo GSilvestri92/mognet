@@ -61,6 +61,7 @@ It works as in Claude Code, with Codex in Claude's place: `codex:` instead of `c
 - Every answer is read-only. `work` does not apply.
 - Prompts that name a skill (`$name`) or a plugin are not routed.
 - There is no warning about large contexts.
+- Codex heads the answer with "Blocked by hook", which a hook cannot change: it means that Codex was not called. In the terminal mognet formats the answer and says whose it is; in the editor and the desktop app it stays plain text.
 
 Codex does not tell a hook whether a person is typing. mognet reads it from the first line of the session's transcript: the CLI, the VS Code extension and the desktop app are routed; `codex exec`, subagents and other programs are not. Codex does not promise that format, so if it changes nothing is routed. Whether a prompt is the first comes from mognet's own record of the session, and from the transcript for sessions it has not seen.
 

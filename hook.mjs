@@ -45,7 +45,7 @@ function warnings({ home, label, quotaHint }, cache, session, size) {
   return { messages, context };
 }
 
-// Another model's answer to this prompt ({ block }), or nothing when the prompt is for the home agent ({ note, context }).
+// Another model's answer to this prompt ({ block, and reply: the same in parts }), a refusal ({ block }), or nothing when the prompt is for the home agent ({ note, context }).
 async function delegate({ home, label, ignore, work }, prompt, cwd, session, answered) {
   const forced = new RegExp(`^${home}:`, 'i').test(prompt);
   if (!forced && ignore.test(prompt)) return {};
@@ -100,7 +100,8 @@ async function delegate({ home, label, ignore, work }, prompt, cwd, session, ans
     const answer = await Promise.race([agents[to](text, s, { timeout: deadline }), late]).finally(() => clearTimeout(timer));
     Object.assign(session, { to, s, last: { prompt: prompt.slice(0, 4000), answer: answer.slice(0, 20000) }, hidden: session.hidden || secret });
     const name = [to, s.model, s.effort && `effort ${s.effort}`].filter(Boolean).join(' / ');
-    return { block: `${answer}\n\n[mognet: ${name} - ${reason}. ${write ? 'It could edit files and run commands: review the changes.' : 'Read-only: mognet let it change no files, so do not loosen your own permissions.'} Follow-ups go there too; start with "${home}:" to ask ${label}.]` };
+    const note = `[mognet: ${name} - ${reason}. ${write ? 'It could edit files and run commands: review the changes.' : 'Read-only: mognet let it change no files, so do not loosen your own permissions.'} Follow-ups go there too; start with "${home}:" to ask ${label}.]`;
+    return { block: `${answer}\n\n${note}`, reply: { from: to === 'agy' && s.model?.startsWith('claude') ? 'claude' : to, answer, note } };
   } catch (e) {
     // It had started and may have changed files: the home agent must not begin the same work on top of it.
     // agy names its conversation only at the end; a failure to start it at all is a system call's.
@@ -138,7 +139,7 @@ async function main(harness, input) {
   writeJson(file, { refreshed: state.refreshed, sessions: Object.fromEntries([...kept, [input.session_id, session]]) });
 
   if (routed.note) messages.unshift(routed.note);
-  harness.write({ block: routed.block, messages, context: [routed.context, context].filter(Boolean).join('\n\n') });
+  harness.write({ block: routed.block, reply: routed.reply, messages, context: [routed.context, context].filter(Boolean).join('\n\n') }, seen);
 }
 
 // A failure of mognet itself must never stand in the way of a prompt: it is silent.

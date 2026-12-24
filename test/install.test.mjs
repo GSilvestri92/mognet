@@ -145,6 +145,8 @@ test('work is off by default, keeps the other settings, and renews an installed 
   put({ hooks: { UserPromptSubmit: [{ hooks: [{ ...ours, timeout: 600 }] }] } });
   work('on');
   assert.deepEqual(saved().hooks.UserPromptSubmit, [{ hooks: [ours] }]);
+  work('ask');
+  assert.equal(JSON.parse(readFileSync(config, 'utf8')).work, 'ask');
   work('off');
   assert.equal(JSON.parse(readFileSync(config, 'utf8')).work, 'off');
   assert.throws(() => work('yes'), /usage/);

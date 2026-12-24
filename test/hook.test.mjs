@@ -18,7 +18,11 @@ const stub = join(home, 'stub.mjs');
 mkdirSync(state);
 writeFileSync(join(home, 'codex.mjs'), `
 import { appendFileSync, readFileSync } from 'node:fs';
-appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2).join(' '), prompt: readFileSync(0, 'utf8') }) + '\\n');
+const args = process.argv.slice(2).join(' ');
+// The app server's input stays open: this one stops at once.
+const server = args.startsWith('app-server');
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, prompt: server ? '' : readFileSync(0, 'utf8') }) + '\\n');
+if (server) { console.error('no app server'); process.exit(3); }
 if (process.env.FAKE_STOP) { console.log('{"type":"thread.started","thread_id":"t1"}'); console.error('codex stopped'); process.exit(3); }
 if (process.env.FAKE_FAIL) { console.error('codex broke'); process.exit(3); }
 console.log('{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says perché"}}');
@@ -128,20 +132,34 @@ test('a private exchange is not passed on when the user returns to Claude', () =
   assert.doesNotMatch(JSON.stringify(out), /hunter2|local answer/);
 });
 
+// A Claude Code transcript that ends with this exchange, among what must not be taken for one.
+function talk(question, answer) {
+  const user = (content, extra) => ({ type: 'user', message: { role: 'user', content }, ...extra });
+  const claude = (text, stop_reason, extra) => ({ type: 'assistant', message: { role: 'assistant', stop_reason, content: [{ type: 'text', text }], usage: { input_tokens: 10 } }, ...extra });
+  writeFileSync(transcript, [user('old question'), claude('old answer', 'end_turn'), user('caveat', { isMeta: true }), user(question), claude('let me look', 'tool_use'),
+    user([{ type: 'tool_result', content: 'tool output' }]), claude('subagent says', 'end_turn', { isSidechain: true }), claude(answer, 'end_turn')].map((l) => JSON.stringify(l) + '\n').join(''));
+}
+
 test('"codex:" sends the prompt to Codex, also from an open Claude session, and follow-ups stay there', () => {
-  answered(10);
+  talk('is v26 the LTS?', 'yes, v26');
   const out = send('Codex: what is wrong here?', { FAKE_CHOICE: 'claude', FAKE_LEVEL: 'hard' });
-  assert.match(out.reason, /^codex says perché\n\n\[mognet: codex \/ gpt-6\.3-astra \/ effort high - asked with "Codex:"/);
-  assert.equal(calls()[0].prompt, 'what is wrong here?');
+  assert.match(out.reason, /^codex says perché\n\n\[mognet: codex \/ gpt-6\.3-astra \/ effort high - you named it/);
+  assert.match(calls()[0].prompt, /talking to Claude\. Last request:\nis v26 the LTS\?\n\n.*:\nyes, v26\n\nThe request now:\nwhat is wrong here\?$/);
+  assert.doesNotMatch(calls()[0].prompt, /old|let me look|tool output|subagent|caveat/);
   send('and here?');
   send('codex: and there?', { FAKE_LEVEL: 'simple' });
   for (const call of calls().slice(1)) assert.match(call.args, /exec resume .*gpt-6\.3-astra.* t1 -/);
 });
 
-test('a named agent never gets private text, images, an empty request or leave to write', () => {
-  assert.match(send('codex: password=hunter2').reason, /^Not sent to codex: this looks private/);
+test('a named agent never gets private text, a private exchange, images or leave to write', () => {
+  assert.match(send('codex: password=hunter2').reason, /^Not sent: this looks private.*"local:"/);
   assert.match(send('codex: [Image #1] what is this?').reason, /^Not sent/);
-  assert.match(send('codex:').reason, /^Write the request/);
+  talk('my password=hunter2, is it strong?', 'no');
+  assert.match(send('codex: do you agree?').reason, /^Not sent: the last exchange looks private/);
+  answered(10);
+  assert.match(send('codex: do you agree?').reason, /could not read Claude's last answer/);
+  assert.equal(send('local:8080 does not answer'), null);
+  rmSync(transcript);
   assert.equal(calls().length, 0);
   allowWork();
   send('codex: fix the bug in calc.js', { PATH });
@@ -156,14 +174,14 @@ test('naming another agent passes the last exchange on, unless it was private', 
   send('codex: explain it');
   assert.match(calls()[0].prompt, /tell me a joke[\s\S]*local answer[\s\S]*explain it/);
   send('local: password=hunter2 is it strong?');
-  send('codex: go on');
-  assert.equal(calls()[1].prompt, 'go on');
-  assert.match(send('claude: hello').hookSpecificOutput.additionalContext, /go on/);
+  assert.match(send('codex: go on').reason, /^Not sent: the last exchange/);
+  assert.equal(calls().length, 1);
+  assert.match(send('claude: hello').systemMessage, /not passed to Claude/);
 });
 
 test('a named agent that fails is not replaced by Claude, and the open conversation stays', () => {
   send('local: tell me a joke');
-  assert.match(send('codex: explain it', { FAKE_FAIL: '1' }).reason, /^codex failed: codex broke[\s\S]*nobody else was asked/);
+  assert.match(send('codex: explain it', { FAKE_FAIL: '1' }).reason, /^codex failed: codex broke[\s\S]*Claude was not asked either/);
   assert.match(send('another one').reason, /^local answer/);
 });
 
@@ -295,4 +313,20 @@ test('agy takes over only when Codex is short too, and Claude keeps the work whe
   quota(16, 19, 19, 19);
   assert.equal(send('make the game ready for production', { FAKE_CHOICE: 'claude', PATH }).decision, undefined);
   assert.equal(calls().length, 0);
+});
+
+test('with `work ask` only Codex takes over, through the app server, and later read-only turns can still read', () => {
+  allowWork();
+  writeFileSync(join(state, 'config.json'), '{"work":"ask"}');
+  quota(16, 19, 90, 90);
+  assert.equal(send('fix the bug in calc.js', { PATH }).decision, undefined);
+  assert.equal(calls().length, 0);
+  quota(16);
+  // It stops before starting a conversation, so no work was begun and Claude answers.
+  assert.match(send('fix the bug in calc.js', { PATH }).systemMessage, /codex failed \(no app server\)/);
+  assert.equal(calls()[0].args, 'app-server');
+  writeFileSync(join(state, 'hook.json'), JSON.stringify({ sessions: { s1: { to: 'codex', s: { cwd: home, id: 't1', write: true, ask: true, asked: true } } } }));
+  writeFileSync(join(state, 'config.json'), '{"work":"off"}');
+  send('and the tests?', { PATH });
+  assert.match(calls()[1].args, /sandbox_mode=read-only.*approval_policy=never/);
 });

@@ -1,6 +1,7 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { codexAsking, killTree } from './codex.mjs';
 import { bin, LOCAL_MODEL, OLLAMA } from './config.mjs';
 import { agyGrant, claudeKb, codexKb } from './kb.mjs';
 
@@ -18,14 +19,7 @@ function run(command, args, { cwd, input = '', shell = false, timeout = 900000 }
     const timer = setTimeout(() => {
       // What it had printed names the conversation, which can then be resumed.
       reject(Object.assign(new Error(`agent timed out after ${Math.round(timeout / 60000)} minutes`), { out }));
-      // Killing cmd.exe or the agent alone leaves what it started running.
-      if (process.platform === 'win32' && child.pid) {
-        try {
-          execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' });
-          return;
-        } catch { /* fall back to killing the shell */ }
-      }
-      child.kill('SIGKILL');
+      killTree(child);
     }, timeout);
     child.stdout.setEncoding('utf8').on('data', (d) => (out += d));
     child.stderr.setEncoding('utf8').on('data', (d) => (err += d));
@@ -67,13 +61,15 @@ function attachFiles(messages, cwd) {
 }
 
 export const agents = {
-  async claude(prompt, s) {
+  async claude(prompt, s, { timeout } = {}) {
     const args = ['-p', '--output-format', 'json', '--permission-mode', s.write ? 'acceptEdits' : 'default'];
     // Without MCP servers and writing tools a call starts about 5 times smaller. --full brings them back.
-    if (!s.full) args.push('--strict-mcp-config', '--tools', `Read,Glob,Grep,WebSearch,WebFetch${s.write ? ',Edit,Write' : ''}`, ...claudeKb());
+    if (!s.full) args.push('--strict-mcp-config', '--tools', `Read,Glob,Grep,WebSearch,WebFetch${s.write ? ',Edit,Write' : ''}`,
+      // Nobody can answer a permission request here: web tools that are not allowed in advance are refused.
+      '--allowedTools', 'WebSearch,WebFetch', ...claudeKb());
     if (s.id) args.push('--resume', modelOrId(s.id));
     if (s.model) args.push('--model', modelOrId(s.model));
-    const reply = JSON.parse(await run(bin('claude'), args, { cwd: s.cwd, input: prompt }));
+    const reply = JSON.parse(await run(bin('claude'), args, { cwd: s.cwd, input: prompt, timeout }));
     if (reply.is_error) throw new Error(reply.result);
     s.id = reply.session_id;
     s.model ??= Object.entries(reply.modelUsage ?? {}).sort((a, b) => b[1].outputTokens - a[1].outputTokens)[0]?.[0];
@@ -81,7 +77,10 @@ export const agents = {
   },
 
   async codex(prompt, s, { timeout } = {}) {
-    const model = (s.model ? ` -c model=${modelOrId(s.model)}` : '') + (s.effort ? ` -c model_reasoning_effort=${modelOrId(s.effort)}` : '') + codexKb();
+    if (s.write && s.ask) return codexAsking(prompt, s, { timeout });
+    const model = (s.model ? ` -c model=${modelOrId(s.model)}` : '') + (s.effort ? ` -c model_reasoning_effort=${modelOrId(s.effort)}` : '') + codexKb()
+      // Set by a turn with approvals: here nobody could answer, and even reading would be refused.
+      + (s.asked ? ' -c approval_policy=never' : '');
     const sandbox = s.write ? 'workspace-write' : 'read-only';
     const command = s.id
       ? `codex exec resume --json --skip-git-repo-check -c sandbox_mode=${sandbox}${model} ${modelOrId(s.id)} -`

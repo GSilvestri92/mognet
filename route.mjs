@@ -37,8 +37,9 @@ const PRIVATE = [
   /\b(?:riservat[oaie]|confidenzial[ei]|confidential|non deve uscire)\b/i,
 ];
 export const isPrivate = (text) => PRIVATE.some((pattern) => pattern.test(text));
-// A request that names two other agents asks to coordinate them: that is Claude's job.
+// A request that names two other agents asks to coordinate them: that is the job of the agent the user is typing to.
 const COORDINATE = /(?=.*\bcodex\b)(?=.*\b(?:gemini|agy)\b)/is;
+const COORDINATE_CLAUDE = /(?=.*\bclaude\b)(?=.*\b(?:gemini|agy)\b)/is; // the same, typed to Codex
 const SURE_LOCAL = 0.8; // the local model is weak and sees no files: ask more before trusting it with a task
 
 async function decide(state, questions, timeout = 120000) {
@@ -65,9 +66,12 @@ export async function classifyLevel(prompt, { timeout } = {}) {
 export const sized = (to, level, group) => ({ ...MODELS[to === 'agy' && group === 'Claude' ? 'agyClaude' : to][level], level });
 
 // `sure`: the confidence needed to leave Claude. `clear` in the result: the model decided, with that confidence.
-export async function classify(prompt, { sure = SURE, timeout } = {}) {
+// `home`: the agent the user is typing to, which keeps what the model is unsure about. The criterion `claude` describes
+// work in the project, so for another home it means that one, and `stays` that quota must not move the prompt either.
+export async function classify(prompt, { sure = SURE, timeout, home = 'claude' } = {}) {
+  const keep = (level, reason) => ({ to: home, level, reason, ...(home !== 'claude' && { stays: true }) });
   if (isPrivate(prompt)) return { to: 'local', level: 'normal', reason: 'rule: private words' };
-  if (COORDINATE.test(prompt)) return { to: 'claude', level: 'normal', reason: 'rule: coordinates other agents' };
+  if (COORDINATE.test(prompt) || (home === 'codex' && COORDINATE_CLAUDE.test(prompt))) return keep('normal', 'rule: coordinates other agents');
   try {
     const answers = await decide(prompt, {
       to: { type: 'choice', instructions: 'Which assistant should handle this user request?', criteria },
@@ -77,11 +81,12 @@ export async function classify(prompt, { sure = SURE, timeout } = {}) {
     const confidence = answers.to.confidence;
     const level = levelOf(answers.level);
     // The local model cannot read the KB.
-    if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', level, reason: 'rule: needs the KB' };
-    if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', level, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
+    if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return keep(level, 'rule: needs the KB');
+    if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return keep(level, `unsure (${choice} ${confidence.toFixed(2)})`);
+    if (choice === 'claude' && home !== 'claude') return keep(level, `${MODEL} ${confidence.toFixed(2)}`);
     return { to: choice, level, clear: true, reason: `${MODEL} ${confidence.toFixed(2)}` };
   } catch (e) {
-    return { to: 'claude', level: 'normal', reason: `no decision: ${e.message}` };
+    return keep('normal', `no decision: ${e.message}`);
   }
 }
 
@@ -143,17 +148,18 @@ export async function takeOver(level, options) {
   const claude = await left('claude', '', options);
   if (claude === null || claude >= RESERVE) return null;
   for (const { to, group } of WORKERS) {
+    if (options?.only && to !== options.only) continue;
     if (await left(to, group, options) >= RESERVE) return { to, ...sized(to, level, group) };
   }
   return null;
 }
 
-// `options`: { sure, timeout, cached } are for the hook, which must decide quickly; `write` when the user allowed writing;
-// `work` when another agent may take over, with writing, what Claude has no quota for.
+// `options`: { sure, timeout, cached, home } are for the hook, which must decide quickly; `write` when the user allowed writing;
+// `work` when another agent may take over, with writing, what Claude has no quota for; `only` names the one allowed to.
 export async function route(prompt, options = {}) {
   const picked = await classify(prompt, options);
   const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.level) };
-  if (picked.to === 'local') return result;
+  if (picked.to === 'local' || picked.stays) return result;
   const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '', options);
   if (own === null) return result;
   const short = own < RESERVE;
@@ -164,8 +170,8 @@ export async function route(prompt, options = {}) {
     return { ...worker, write: true, reason: `${picked.reason}; claude has ${own}% left` };
   }
   // Quota about to expire moves only what the model was sure about and what changes no files. The hook
-  // answers read-only, so there a prompt meant for Claude stays with Claude.
-  if (!short && (!picked.clear || options.write || wantsWrite(prompt) || (options.cached && picked.to === 'claude')
+  // answers read-only, so there a prompt meant for the home agent stays with it.
+  if (!short && (!picked.clear || options.write || wantsWrite(prompt) || (options.cached && picked.to === (options.home ?? 'claude'))
     || await expiring(picked.to, picked.to === 'agy' ? 'Gemini' : '', options))) return result;
   const others = await Promise.all(fallbacks[picked.to].filter((next) => short || !next.short)
     .map(async (next) => ({ ...next, soon: await expiring(next.to, next.group, options) })));

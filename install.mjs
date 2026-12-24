@@ -1,14 +1,32 @@
-// Mognet's only automatic part is its Claude Code hook: on and off add and remove it. Nothing else in the settings is touched.
+// Mognet's only automatic part is its hook in Claude Code and Codex: on and off add and remove it. Nothing else in their files is touched.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STATE_DIR, readJson, writeJson } from './config.mjs';
 
-const file = join(homedir(), '.claude', 'settings.json');
 const script = fileURLToPath(new URL('./hook.mjs', import.meta.url)).replaceAll('\\', '/');
-const command = `node "${script}"`;
-const TIMEOUT = 2400; // seconds: the hook may wait for another model's work
+// `timeout` is in seconds. From Claude Code the hook may wait for another model's work, from Codex only for an answer.
+const places = {
+  claude: {
+    label: 'Claude Code',
+    file: join(homedir(), '.claude', 'settings.json'),
+    entry: { type: 'command', command: `node "${script}"`, timeout: 2400 },
+    next: 'new Claude Code sessions pick it up',
+  },
+  codex: {
+    label: 'Codex',
+    file: join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'hooks.json'),
+    // The limit, in tokens, lets the last exchange through whole when the user returns to Codex: a longer text is
+    // saved in a temporary file and cut.
+    entry: { type: 'command', command: `node "${script}" codex`, timeout: 660, additionalContextLimit: 8000 },
+    next: 'Codex skips it until you approve it: open codex, type /hooks and trust it',
+  },
+};
+function place(name) {
+  if (!Object.hasOwn(places, name)) throw new Error('usage: node mognet.mjs on|off|status [claude|codex]');
+  return places[name];
+}
 
 // Mognet's hook is the one that runs this folder's hook.mjs, however node is named and whichever slashes are used.
 const paths = [script, script.replaceAll('/', '\\')];
@@ -16,20 +34,20 @@ const ours = (h) => typeof h?.command === 'string' && paths.some((p) => h.comman
 const isOn = (list) => list.some((group) => Array.isArray(group?.hooks) && group.hooks.some(ours));
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const damaged = (why) => new Error(`${file} is damaged (${why}): fix it by hand, mognet left it as it is`);
+const damaged = (file, why) => new Error(`${file} is damaged (${why}): fix it by hand, mognet left it as it is`);
 
 // null when there is no file yet. The user's own settings are never overwritten with a guess.
-function read() {
+function read(file) {
   if (!existsSync(file)) return null;
   let settings;
   try {
     settings = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (e) {
-    throw damaged(e.message);
+    throw damaged(file, e.message);
   }
   const hooks = settings?.hooks;
   if (!isObject(settings) || (hooks !== undefined && !isObject(hooks)) || (hooks?.UserPromptSubmit !== undefined && !Array.isArray(hooks.UserPromptSubmit))) {
-    throw damaged('not the expected shape');
+    throw damaged(file, 'not the expected shape');
   }
   return settings;
 }
@@ -43,14 +61,15 @@ function without(list) {
   });
 }
 
-export function hook(action) {
-  const settings = read();
+export function hook(action, name = 'claude') {
+  const { label, file, entry, next: after } = place(name);
+  const settings = read(file);
   const list = settings?.hooks?.UserPromptSubmit ?? [];
   if (action !== 'on' && action !== 'off') return console.log(`mognet is ${isOn(list) ? 'on' : 'off'}`);
-  if (action === 'off' && !isOn(list)) return console.log('mognet is off');
+  if (action === 'off' && !isOn(list)) return console.log(`mognet is off${name === 'claude' ? '' : ` in ${label}`}`);
   // `on` replaces an older hook of mognet, so a changed command or timeout is applied.
   const next = without(list);
-  if (action === 'on') next.push({ hooks: [{ type: 'command', command, timeout: TIMEOUT }] });
+  if (action === 'on') next.push({ hooks: [entry] });
   const result = settings ?? {};
   if (next.length) {
     result.hooks ??= {};
@@ -61,18 +80,37 @@ export function hook(action) {
     if (!Object.keys(result.hooks).length) delete result.hooks;
   }
   writeJson(file, result, 2);
-  console.log(`mognet ${action}: new Claude Code sessions pick it up`);
+  console.log(`mognet ${action}: ${action === 'off' && name !== 'claude' ? `new ${label} sessions no longer use it` : after}`);
 }
 
+// One line for each harness, or for the one named. A damaged file does not hide the other's line.
+export function status(name) {
+  for (const { label, file } of name === undefined ? Object.values(places) : [place(name)]) {
+    try {
+      console.log(`${label}: ${isOn(read(file)?.hooks?.UserPromptSubmit ?? []) ? 'on' : 'off'}`);
+    } catch (e) {
+      console.error(`${label}: ${e.message}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+const WORK = {
+  off: 'off',
+  on: 'Codex, then agy: they may edit files and run commands in git repositories, and can also write outside them',
+  ask: 'Codex only: it may edit files in git repositories, and a window asks you before it runs commands or changes files elsewhere',
+};
+
 // Standing consent, off by default: when Claude is short of quota, the hook lets Codex, or agy after it, do its work, files included.
+// With `ask` only Codex, which stops for the user's yes before running commands.
 export function work(mode) {
   const config = join(STATE_DIR, 'config.json');
   if (mode !== undefined) {
-    if (mode !== 'off' && mode !== 'on') throw new Error('usage: node mognet.mjs work [on|off]');
+    if (!Object.hasOwn(WORK, mode)) throw new Error('usage: node mognet.mjs work [on|ask|off]');
     // An older hook has a shorter timeout, after which Claude would start while the other agent is still writing.
-    if (mode === 'on' && isOn(read()?.hooks?.UserPromptSubmit ?? [])) hook('on');
+    if (mode !== 'off' && isOn(read(places.claude.file)?.hooks?.UserPromptSubmit ?? [])) hook('on');
     writeJson(config, { ...readJson(config, {}), work: mode });
   }
-  const on = readJson(config, {})?.work === 'on';
-  console.log(`Work when Claude is short of quota: ${on ? 'Codex, then agy: they may edit files and run commands in git repositories, and can also write outside them' : 'off'}`);
+  const saved = readJson(config, {})?.work ?? 'off';
+  console.log(`Work when Claude is short of quota: ${Object.hasOwn(WORK, saved) ? WORK[saved] : WORK.off}`);
 }

@@ -1,20 +1,14 @@
 // The Cartographer KB for headless agents: reading and writing pages. `cartographer connect` writes the entry read here.
-import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { readJson } from './config.mjs';
 
-// Listed one by one. Left out on purpose: deleting and moving, secrets, and artifacts, which are code that agents run.
+// Listed one by one. Left out on purpose: deleting and moving, secrets, and artifacts, which are code that
+// agents run. concept_batch is out too, because one of its operations deletes pages.
 export const TOOLS = ['search', 'concept_read', 'index_get', 'graph_context', 'graph_neighbors', 'concept_list', 'atlas_overview', 'artifact_read', 'kb_guide',
-  'concept_new', 'concept_write', 'concept_patch', 'concept_batch', 'index_patch', 'log_append'];
+  'concept_new', 'concept_write', 'concept_patch', 'index_patch', 'log_append'];
 
-function url() {
-  try {
-    const found = JSON.parse(readFileSync(join(homedir(), '.gemini', 'config', 'mcp_config.json'), 'utf8')).mcpServers.cartographer.url;
-    return found;
-  } catch {
-    return null;
-  }
-}
+const url = () => readJson(join(homedir(), '.gemini', 'config', 'mcp_config.json'), {})?.mcpServers?.cartographer?.url ?? null;
 
 // Claude: only this server besides its reading tools; the model decides when to use it.
 export function claudeKb() {

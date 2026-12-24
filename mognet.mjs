@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 // Remaining quota and settings of the local agent tools, read only through their official CLIs.
-import { claude, quota, run } from './quota.mjs';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { OLLAMA } from './config.mjs';
+import { quota, run } from './quota.mjs';
 import { hook } from './install.mjs';
 import { ask, chat, preview, reset, session } from './chat.mjs';
 
-const OLLAMA = 'http://127.0.0.1:11434';
+const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/)[0];
+
+// A vendor that cannot be read says why on its own line; the others still show their rows.
 async function showQuota() {
   const results = await Promise.all(Object.entries(quota).map(([who, read]) =>
     // The command's own stderr says why; e.message only says that it failed.
-    read().catch((e) => [row(who, `not readable: ${String(e.stderr || e.message).trim().split('\n')[0]}`, null)])));
+    read().catch((e) => [{ who, window: `not readable: ${firstLine(e.stderr) || firstLine(e.message)}`, left: null, reset: '' }])));
   for (const r of results.flat()) {
     const left = r.left === null ? '' : `${String(r.left).padStart(3)}% left`;
     console.log(`${r.who.padEnd(7)} ${left.padEnd(10)} ${r.window}${r.reset ? `  (resets ${r.reset})` : ''}`);
@@ -17,12 +23,17 @@ async function showQuota() {
 
 function userEnv(name) {
   if (process.platform !== 'win32') return process.env[name];
-  try { return run(`reg query HKCU\\Environment /v ${name}`).split(/REG_\w+/)[1]?.trim(); } catch { return undefined; }
+  try {
+    const out = execFileSync('reg', ['query', 'HKCU\\Environment', '/v', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    return out.split(/REG_\w+/)[1]?.trim();
+  } catch {
+    return undefined;
+  }
 }
 
 async function doctor() {
   const check = (ok, text, fix) => console.log(`${ok ? 'ok  ' : 'WARN'} ${text}${ok || !fix ? '' : `\n       -> ${fix}`}`);
-  const attempt = (text, fix, test) => { try { check(test(), text, fix); } catch { check(false, text, fix); } };
+  const attempt = async (text, fix, test) => { try { check(await test(), text, fix); } catch { check(false, text, fix); } };
 
   // A key in the environment makes a CLI bill the API instead of the subscription.
   for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY']) {
@@ -30,9 +41,13 @@ async function doctor() {
     const set = [process.env[name], userEnv(name)].some((v) => v && !/^https:\/\/api\.anthropic\.com\/?$/.test(v));
     check(!set, `${name} not set`, `remove ${name}, or usage may be billed or redirected`);
   }
-  attempt('Claude Code logged in with a subscription', 'claude auth login', () => JSON.parse(run(`${claude} auth status`)).authMethod === 'claude.ai');
-  attempt('Codex logged in with ChatGPT', 'codex.cmd login', () => run('codex login status 2>&1').includes('ChatGPT'));
-  attempt('agy logged in', 'run `agy.cmd usage` to see why; if it asks for it, agy.cmd login',() => run('agy.cmd models').includes('gemini'));
+  await attempt('Claude Code logged in with a subscription', 'claude auth login', async () => JSON.parse((await run('claude', ['auth', 'status'])).stdout).authMethod === 'claude.ai');
+  // Codex may print its login status on stderr.
+  await attempt('Codex logged in with ChatGPT', 'codex.cmd login', async () => {
+    const { stdout, stderr } = await run('codex', ['login', 'status']);
+    return `${stdout}${stderr}`.includes('ChatGPT');
+  });
+  await attempt('agy logged in', 'run `agy.cmd usage` to see why; if it asks for it, agy.cmd login', async () => (await run('agy', ['models'])).stdout.includes('gemini'));
 
   const context = Number(userEnv('OLLAMA_CONTEXT_LENGTH') ?? 0);
   check(context >= 64000, `Ollama context length ${context || 'default (4k on a 16 GB GPU)'}`, 'node mognet.mjs context 65536');
@@ -45,23 +60,50 @@ async function doctor() {
   console.log('\nCheck by hand, no CLI reports them: Claude "extra usage", ChatGPT credits and auto top-up, agy "Use AI Credits". Keep them off.');
 }
 
-function setContext(value) {
+// Only a plain number of tokens in range reaches setx.
+export function contextLength(value) {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 4096 || n > 262144) throw new Error('context must be an integer between 4096 and 262144');
+  if (!/^\d+$/.test(String(value ?? '')) || n < 4096 || n > 262144) throw new Error('context must be an integer between 4096 and 262144');
+  return n;
+}
+
+function setContext(value) {
+  const n = contextLength(value);
   if (process.platform !== 'win32') throw new Error('only Windows is supported');
-  run(`setx OLLAMA_CONTEXT_LENGTH ${n}`);
+  execFileSync('setx', ['OLLAMA_CONTEXT_LENGTH', String(n)], { stdio: 'ignore', windowsHide: true });
   console.log(`OLLAMA_CONTEXT_LENGTH=${n} saved. Quit Ollama from the tray and start it again.`);
 }
 
-const [command = 'quota', arg] = process.argv.slice(2);
-const commands = { quota: showQuota, doctor, context: () => setContext(arg), ask: () => ask(process.argv.slice(3)), session, new: reset, chat: () => chat(process.argv.slice(3)), on: () => hook('on'), off: () => hook('off'), status: () => hook(), route: () => preview(process.argv.slice(3).join(' ')) };
-if (!commands[command]) {
-  console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto] | ask ... | route "<prompt>" | session | new | on | off | status]');
-  process.exit(2);
+// Each takes the words after the command.
+const commands = {
+  quota: showQuota,
+  doctor,
+  context: (args) => setContext(args[0]),
+  ask: (args) => ask(args),
+  chat: (args) => chat(args),
+  route: (args) => preview(args.join(' ')),
+  session: () => session(),
+  new: () => reset(),
+  on: () => hook('on'),
+  off: () => hook('off'),
+  status: () => hook(),
+};
+
+async function main([command = 'quota', ...args]) {
+  // Own keys only: `constructor` or `toString` are not commands.
+  if (!Object.hasOwn(commands, command)) {
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on | off | status]');
+    process.exit(2);
+  }
+  try {
+    await commands[command](args);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
 }
-try {
-  await commands[command]();
-} catch (e) {
-  console.error(e.message);
-  process.exit(1);
-}
+
+// Run as a program; a test that imports this file only gets the exports.
+const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+const isMain = import.meta.main ?? (Boolean(process.argv[1]) && same(fileURLToPath(import.meta.url), resolve(process.argv[1])));
+if (isMain) await main(process.argv.slice(2));

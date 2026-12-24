@@ -1,0 +1,25 @@
+# AGENTS.md
+mognet is a Windows Node (>=22, ESM, no dependencies) CLI that routes prompts to Claude Code, Codex, Antigravity (`agy`) and a local Ollama model.
+
+Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md](docs/measurements.md).
+
+## Code map
+- `mognet.mjs`: CLI commands and `doctor`
+- `chat.mjs`: turns and the interactive loop
+- `agents.mjs`: one function per vendor
+- `permissions.mjs`: write consent
+- `state.mjs`: saved conversations per folder
+- `route.mjs`: destination choice and private-text detection
+- `quota.mjs`: quota checks through vendor CLIs
+- `kb.mjs`: Cartographer KB grants for headless agents
+- `hook.mjs` + `install.mjs`: Claude Code hook and `on`/`off`/`status`
+- `config.mjs`: shared constants and atomic JSON files
+
+## Invariants
+- Use vendors only through their own CLI and login; no API keys and no paid usage.
+- Private text stays local unless the user says yes.
+- Sessions stay read-only unless the user consents.
+- Leave the user's own settings and hooks alone.
+
+## Checks
+Run `node --test`. Tests run offline and spend no quota.

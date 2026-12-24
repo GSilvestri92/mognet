@@ -1,0 +1,32 @@
+// What the modules share: where the state is, the local server, the limits, and safe JSON files.
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export const STATE_DIR = join(homedir(), '.mognet');
+export const OLLAMA = 'http://127.0.0.1:11434';
+export const LOCAL_MODEL = 'gemma4:12b';
+export const RESERVE = 20; // percent of a quota window kept free
+
+// The vendor's own executable when installed in ~/.local/bin, else the name to look up in PATH.
+export const bin = (name) => {
+  const path = join(homedir(), '.local', 'bin', `${name}.exe`);
+  return existsSync(path) ? path : name;
+};
+
+// For files that can be rebuilt: a missing or damaged one counts as absent.
+export function readJson(file, fallback) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+
+// Written aside and renamed: an interrupted write never leaves half a file.
+export function writeJson(file, value, indent) {
+  mkdirSync(dirname(file), { recursive: true });
+  const partial = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(partial, JSON.stringify(value, null, indent) + '\n');
+    renameSync(partial, file);
+  } finally {
+    rmSync(partial, { force: true }); // it may hold private text
+  }
+}

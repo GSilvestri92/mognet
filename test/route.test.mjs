@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after, beforeEach } from 'node:test';
+
+const home = mkdtempSync(join(tmpdir(), 'mognet-route-'));
+after(() => rmSync(home, { recursive: true, force: true }));
+process.env.HOME = process.env.USERPROFILE = home;
+let asked;
+let answers;
+globalThis.fetch = async () => {
+  asked++;
+  if (!answers) throw new Error('no network in tests');
+  return { ok: true, json: async () => ({ answers }) };
+};
+const { classify, isNewTask, isPrivate, left, route } = await import('../route.mjs');
+const { quota } = await import('../quota.mjs');
+const { STATE_DIR, writeJson } = await import('../config.mjs');
+
+const cacheFile = join(STATE_DIR, 'quota.json');
+let read;
+for (const who of Object.keys(quota)) quota[who] = async () => { read.push(who); throw new Error('no CLI in tests'); };
+const picks = (choice, confidence, noul = 0) => { answers = { to: { choice, confidence }, simple: { noul } }; };
+function quotas({ claude, codex, gemini, google }, at = Date.now()) {
+  const row = (window, value) => (value === undefined ? [] : [{ window, left: value }]);
+  writeJson(cacheFile, {
+    claude: { at, rows: row('session', claude) },
+    codex: { at, rows: row('5 hours', codex) },
+    agy: { at, rows: [...row('Gemini Models, Weekly', gemini), ...row('Claude and GPT models, Weekly', google)] },
+  });
+}
+beforeEach(() => { asked = 0; answers = undefined; read = []; quotas({ claude: 90, codex: 90, gemini: 90, google: 90 }); });
+
+test('written secrets, tokens, keys, IBAN, tax codes and private words are private', () => {
+  for (const text of ['password=hunter2', 'DB_PASSWORD=hunter2', '"password": "hunter2"', 'la password è hunter2', 'api key: abc', `ghp_${'a'.repeat(36)}`,
+    `sk-${'a'.repeat(30)}`, '-----BEGIN RSA PRIVATE KEY-----', 'IT60X0542811101000000123456', 'IT60 X054 2811 1010 0000 0123 456', 'RSSMRA80A01H501U', 'dati riservati', 'confidential']) {
+    assert.ok(isPrivate(text), text);
+  }
+});
+
+test('talking about passwords and tokens is not private', () => {
+  for (const text of ['why does the password reset fail?', 'the token is expired', 'la password è sbagliata', 'count the tokens', 'IT department', 'explain RSA private keys']) {
+    assert.ok(!isPrivate(text), text);
+  }
+});
+
+test('private text and requests to coordinate agents are decided without asking the model', async () => {
+  assert.equal((await classify('password=hunter2')).to, 'local');
+  assert.equal((await classify('ask codex and gemini to compare')).reason, 'rule: coordinates other agents');
+  assert.equal(asked, 0);
+});
+
+test('without a decision model the prompt goes to Claude', async () => {
+  assert.equal((await classify('search the web')).to, 'claude');
+  assert.equal(await isNewTask('a', 'b'), false);
+});
+
+test('leaving Claude needs 0.6, 0.8 for the local model, or the confidence asked for', async () => {
+  for (const [choice, confidence, options, expected] of [['codex', 0.59, {}, 'claude'], ['codex', 0.6, {}, 'codex'], ['gemini', 0.6, {}, 'agy'],
+    ['local', 0.79, {}, 'claude'], ['local', 0.8, {}, 'local'], ['codex', 0.79, { sure: 0.8 }, 'claude'], ['codex', 0.8, { sure: 0.8 }, 'codex']]) {
+    picks(choice, confidence);
+    assert.equal((await classify('x', options)).to, expected, `${choice} ${confidence}`);
+  }
+});
+
+test('a request that needs the KB does not go to the local model', async () => {
+  picks('local', 0.99);
+  assert.equal((await classify('riassumi la pagina della kb')).to, 'claude');
+});
+
+test('a new task is suggested from 0.85', async () => {
+  answers = { fresh: { noul: 0.84 } };
+  assert.equal(await isNewTask('a', 'b'), false);
+  answers = { fresh: { noul: 0.85 } };
+  assert.equal(await isNewTask('a', 'b'), true);
+});
+
+test('a simple request gets a small model or low effort', async () => {
+  picks('claude', 0.9, 0.7);
+  assert.equal((await route('x')).model, 'haiku');
+  picks('codex', 0.9, 0.7);
+  assert.equal((await route('x')).effort, 'low');
+  picks('codex', 0.9, 0.69);
+  assert.equal((await route('x')).effort, undefined);
+});
+
+test('the reserve is 20%: at 20 the choice stays, at 19 it moves', async () => {
+  picks('codex', 0.9);
+  quotas({ claude: 90, codex: 20, gemini: 90, google: 90 });
+  assert.equal((await route('x')).to, 'codex');
+  quotas({ claude: 90, codex: 19, gemini: 90, google: 90 });
+  assert.equal((await route('x')).to, 'claude');
+});
+
+test('Claude short of quota falls back to Claude Sonnet in agy, then to Codex', async () => {
+  picks('claude', 0.9);
+  quotas({ claude: 5, codex: 90, gemini: 0, google: 50 });
+  assert.deepEqual(await route('x'), { to: 'agy', model: 'claude-sonnet-5-5-medium', reason: 'nimble 0.90; claude has 5% left' });
+  quotas({ claude: 5, codex: 90, gemini: 90, google: 10 });
+  assert.equal((await route('x')).to, 'codex');
+});
+
+test('under the reserve everywhere, the one with most left is used; with nothing left it stops', async () => {
+  picks('claude', 0.9);
+  quotas({ claude: 3, codex: 12, gemini: 0, google: 7 });
+  assert.equal((await route('x')).to, 'codex');
+  quotas({ claude: 9, codex: 2, gemini: 0, google: 7 });
+  assert.equal((await route('x')).to, 'claude');
+  quotas({ claude: 0, codex: 0, gemini: 0, google: 0 });
+  await assert.rejects(route('x'), /no quota left/);
+});
+
+test('an unreadable quota does not move the prompt', async () => {
+  picks('codex', 0.9);
+  writeFileSync(cacheFile, '{"cod');
+  assert.equal((await route('x')).to, 'codex');
+  assert.deepEqual(read, ['codex']);
+});
+
+test('left reads again after five minutes, never when only the cache is wanted, and ignores other groups', async () => {
+  quotas({ claude: 40 }, Date.now() - 300001);
+  assert.equal(await left('claude', '', { cached: true }), 40);
+  assert.deepEqual(read, []);
+  assert.equal(await left('claude'), null);
+  assert.deepEqual(read, ['claude']);
+  quotas({ gemini: 40, google: 10 });
+  assert.equal(await left('agy', 'Gemini'), 40);
+  assert.equal(await left('agy', 'Nothing'), null);
+});

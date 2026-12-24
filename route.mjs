@@ -1,12 +1,10 @@
 // Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { OLLAMA, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
 import { quota } from './quota.mjs';
 
 const MODEL = 'nimble';
 const SURE = 0.6; // below this confidence the prompt stays with Claude
-const RESERVE = 20; // percent of a quota window kept free
 
 const criteria = {
   claude: 'Changes files, runs commands or uses git in the current project, or continues the ongoing conversation',
@@ -14,38 +12,47 @@ const criteria = {
   gemini: 'Web research, latest news, comparing products or reading very long public material',
   local: 'Self-contained text task on the text given: summarize, translate, rewrite, classify, draft a short message, or private data',
 };
-// These never leave the machine, whatever the model thinks: a written secret, an IBAN, a tax code, or a request to keep it here.
-// The word "password" alone is ordinary work, so it does not count.
-const PRIVATE = /\b(?:password|passwd|pwd|api[ _-]?key|token|secret)\s*[:=]\s*\S+|\bIT\d{2}[A-Z]\d{10}[0-9A-Z]{12}\b|\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b|\b(?:riservat[oaie]|confidenzial[ei]|confidential|non deve uscire)\b/i;
+// Never sent away without a yes: written secrets, known token shapes, private keys, IBAN, tax code, or a request to keep it here.
+// The word "password" alone is ordinary work, so it does not count. Patterns can miss some.
+const PRIVATE = [
+  /(?:password|passwd|pwd|api[ _-]?key|token|secret)["']?\s*(?:[:=]\s*["']?[^\s"']|(?:è|is)\s+(?=\S*\d)\S{6})/i, // "the token is expired" is not one
+  /\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,})/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bIT\d{2} ?[A-Z] ?(?:\d ?){10}(?:[0-9A-Z] ?){11}[0-9A-Z]\b/i,
+  /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/i,
+  /\b(?:riservat[oaie]|confidenzial[ei]|confidential|non deve uscire)\b/i,
+];
+export const isPrivate = (text) => PRIVATE.some((pattern) => pattern.test(text));
 // A request that names two other agents asks to coordinate them: that is Claude's job.
 const COORDINATE = /(?=.*\bcodex\b)(?=.*\b(?:gemini|agy)\b)/is;
 const SURE_LOCAL = 0.8; // the local model is weak and sees no files: ask more before trusting it with a task
 
-async function decide(state, questions) {
-  const res = await fetch('http://127.0.0.1:11434/v1/systemone', {
+async function decide(state, questions, timeout = 120000) {
+  const res = await fetch(`${OLLAMA}/v1/systemone`, {
     method: 'POST',
     body: JSON.stringify({ model: MODEL, state, questions }),
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(timeout),
   });
   const body = await res.json();
   if (!res.ok || body.error) throw new Error(body.error?.message ?? body.error ?? res.status);
   return body.answers;
 }
 
-export async function classify(prompt) {
-  if (PRIVATE.test(prompt)) return { to: 'local', simple: false, reason: 'rule: private words' };
+// `sure`: the confidence needed to leave Claude.
+export async function classify(prompt, { sure = SURE, timeout } = {}) {
+  if (isPrivate(prompt)) return { to: 'local', simple: false, reason: 'rule: private words' };
   if (COORDINATE.test(prompt)) return { to: 'claude', simple: false, reason: 'rule: coordinates other agents' };
   try {
     const answers = await decide(prompt, {
       to: { type: 'choice', instructions: 'Which assistant should handle this user request?', criteria },
       simple: { type: 'noul', instructions: 'Is this a quick, simple request that a small fast model can answer well?' },
-    });
+    }, timeout);
     const choice = answers.to.choice === 'gemini' ? 'agy' : answers.to.choice;
     const confidence = answers.to.confidence;
     const simple = answers.simple.noul >= 0.7;
     // The local model cannot read the KB.
     if (choice === 'local' && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', simple, reason: 'rule: needs the KB' };
-    if (choice !== 'claude' && confidence < (choice === 'local' ? SURE_LOCAL : SURE)) return { to: 'claude', simple, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
+    if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', simple, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
     return { to: choice, simple, reason: `${MODEL} ${confidence.toFixed(2)}` };
   } catch (e) {
     return { to: 'claude', simple: false, reason: `no decision: ${e.message}` };
@@ -64,20 +71,21 @@ export async function isNewTask(previous, next) {
   }
 }
 
-const cacheFile = join(homedir(), '.mognet', 'quota.json');
+const cacheFile = join(STATE_DIR, 'quota.json');
 
 // Lowest remaining percentage over the windows that apply, cached for five minutes. null = not readable.
-export async function left(who, group = '') {
-  const cache = existsSync(cacheFile) ? JSON.parse(readFileSync(cacheFile, 'utf8')) : {};
-  let entry = cache[who];
-  if (!entry || Date.now() - entry.at > 300000) {
+// `cached`: whatever the cache holds, however old, without calling a CLI.
+export async function left(who, group = '', { cached = false } = {}) {
+  let entry = readJson(cacheFile, {})[who];
+  if (cached && !entry) return null;
+  if (!cached && (!entry || Date.now() - entry.at > 300000)) {
     try {
       entry = { at: Date.now(), rows: await quota[who]() };
     } catch {
       return null;
     }
-    mkdirSync(join(homedir(), '.mognet'), { recursive: true });
-    writeFileSync(cacheFile, JSON.stringify({ ...cache, [who]: entry }));
+    // Read again: another process may have saved another vendor meanwhile.
+    writeJson(cacheFile, { ...readJson(cacheFile, {}), [who]: entry });
   }
   const values = entry.rows.filter((r) => r.window.startsWith(group)).map((r) => r.left);
   return values.length ? Math.min(...values) : null;
@@ -93,18 +101,21 @@ const fallbacks = {
 // The model and effort that match how hard the request looks.
 const sized = (to, simple) => (!simple ? {} : to === 'claude' ? { model: 'haiku' } : to === 'local' ? {} : { effort: 'low' });
 
-export async function route(prompt) {
-  const picked = await classify(prompt);
+// `options` ({ sure, timeout, cached }) are for the hook, which must decide quickly.
+export async function route(prompt, options = {}) {
+  const picked = await classify(prompt, options);
   const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.simple) };
   if (picked.to === 'local') return result;
-  const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '');
+  const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '', options);
   if (own === null || own >= RESERVE) return result;
+  let best = { ...result, spare: own };
   for (const next of fallbacks[picked.to]) {
-    const spare = await left(next.to, next.group ?? '');
-    if (spare !== null && spare >= RESERVE) {
-      const size = next.model ? { model: next.model } : sized(next.to, picked.simple);
-      return { to: next.to, ...size, reason: `${picked.reason}; ${picked.to} has ${own}% left` };
-    }
+    const spare = await left(next.to, next.group ?? '', options);
+    if (spare === null || spare <= best.spare) continue;
+    best = { to: next.to, ...(next.model ? { model: next.model } : sized(next.to, picked.simple)), spare };
+    if (spare >= RESERVE) break;
   }
-  return { ...result, reason: `${picked.reason}; ${own}% left and no other has ${RESERVE}%` };
+  const { spare, ...choice } = best;
+  if (spare === 0) throw new Error('no quota left on Claude, Codex or agy: wait for a reset, or use --to local');
+  return { ...choice, reason: `${picked.reason}; ${picked.to} has ${own}% left` };
 }

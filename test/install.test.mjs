@@ -12,11 +12,11 @@ after(() => rmSync(temp, { recursive: true, force: true }));
 process.env.HOME = process.env.USERPROFILE = temp;
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
-const { hook } = await import('../install.mjs');
+const { hook, work } = await import('../install.mjs');
 
 const file = join(temp, '.claude', 'settings.json');
 const script = fileURLToPath(new URL('../hook.mjs', import.meta.url)).replaceAll('\\', '/');
-const ours = { type: 'command', command: `node "${script}"`, timeout: 600 };
+const ours = { type: 'command', command: `node "${script}"`, timeout: 2400 };
 const other = { type: 'command', command: 'node C:/tools/other-hook.mjs', timeout: 5 };
 const put = (value) => {
   mkdirSync(dirname(file), { recursive: true });
@@ -41,7 +41,7 @@ test('without settings.json, status and off say off and create nothing', (t) => 
   assert.equal(existsSync(join(temp, '.claude')), false);
 });
 
-test('without settings.json, on creates it with only mognet\'s hook, 600 s timeout, indented by 2', (t) => {
+test('without settings.json, on creates it with only mognet\'s hook, 2400 s timeout, indented by 2', (t) => {
   assert.match(said(t, 'on'), /^mognet on/);
   const expected = { hooks: { UserPromptSubmit: [{ hooks: [ours] }] } };
   assert.deepEqual(saved(), expected);
@@ -130,4 +130,22 @@ test('a settings.json starting with a byte order mark is read', (t) => {
   put('\uFEFF{"model":"x"}');
   said(t, 'on');
   assert.deepEqual(saved(), { model: 'x', hooks: { UserPromptSubmit: [{ hooks: [ours] }] } });
+});
+
+test('work is off by default, keeps the other settings, and renews an installed hook', (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const config = join(temp, '.mognet', 'config.json');
+  work();
+  assert.match(log.mock.calls.at(-1).arguments[0], /: off$/);
+  mkdirSync(dirname(config), { recursive: true });
+  writeFileSync(config, '{"kb":"read"}');
+  work('on');
+  assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { kb: 'read', work: 'on' });
+  assert.equal(existsSync(file), false); // it does not turn the hook on by itself
+  put({ hooks: { UserPromptSubmit: [{ hooks: [{ ...ours, timeout: 600 }] }] } });
+  work('on');
+  assert.deepEqual(saved().hooks.UserPromptSubmit, [{ hooks: [ours] }]);
+  work('off');
+  assert.equal(JSON.parse(readFileSync(config, 'utf8')).work, 'off');
+  assert.throws(() => work('yes'), /usage/);
 });

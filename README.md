@@ -85,11 +85,31 @@ node mognet.mjs off
 
 `on` installs a Claude Code hook, `off` removes it, `status` says which. Off is the normal state.
 
-When `on`, prompts can be sent to OpenAI (Codex) and Google (`agy`) without asking each time. The hook routes the first prompt of each new session before Claude runs: if the router is sure (0.8) that another destination fits, Claude is not called. The other model answers read-only and its answer is shown in place of Claude's (as the hook's block message). Follow-ups in that session go to the same model.
+When `on`, prompts can be sent to OpenAI (Codex) and Google (`agy`) without asking each time. The hook routes the first prompt of each new session before Claude runs: if the router is sure (0.8) that another destination fits, Claude is not called. The other model answers read-only, unless [`work`](#work-when-claude-is-short) is on, and its answer is shown in place of Claude's (as the hook's block message). Follow-ups in that session go to the same model.
 
-Starting a prompt with `claude: <prompt>` sends it to Claude, which gets the last exchange as context and keeps the session. Any request to change files does the same. Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
+Starting a prompt with `claude: <prompt>` sends it to Claude, which gets the last exchange as context and keeps the session. Any request to change files does the same, unless [another agent may take over](#work-when-claude-is-short). Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
 
 If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. It still warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context. `MOGNET_HOOK=off` disables the hook for one shell.
+
+### Work when Claude is short
+
+<img src="assets/handover.svg" alt="With work on: Claude does the work while it has 20% of its quota; otherwise Codex does it, then agy; with nobody left it stays with Claude" width="100%">
+
+```powershell
+node mognet.mjs work on
+```
+
+Off by default. When Claude has less than 20% left, the hook hands the work meant for Claude to the first of these with at least 20%, with file editing and commands:
+
+1. Codex, on `gpt-6.3-astra` at high effort (low for simple requests);
+2. `agy`, on `gemini-4-neon-high`;
+3. `agy`, on `claude-sonnet-5-5-high`.
+
+With none left, the work stays with Claude.
+
+This is standing permission. mognet does not ask each time, not even on `main` or with uncommitted changes, and the agents [can also write outside the folder](#writing-files). They are told not to push, merge or publish, but nothing enforces it. It applies only in git repositories and never to private text. `work off` withdraws it, also for open conversations; `work` alone shows the setting. Without it, a prompt moved away from Claude is answered read-only.
+
+A turn can last 30 minutes, with nothing shown until it ends. If the agent stops halfway, Claude is not started on top of its changes: write "continue" to resume.
 
 ## Automatic routing
 
@@ -150,7 +170,7 @@ To allow file edits without prompting each time, opt in with `--auto` (in `ask` 
 | | Write outside the folder | Commands and tests |
 |---|---|---|
 | Claude | refused | only with `--full` and the user's own permissions |
-| agy | refused | refused |
+| agy | refused; **possible** through commands with [`work on`](#work-when-claude-is-short) | only with `work on` |
 | Codex | **possible**: seen on this PC with the `unelevated` Windows sandbox | run by Codex |
 
 ## Optional: Cartographer KB

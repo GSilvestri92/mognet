@@ -65,6 +65,10 @@ test('agyGrant denies every write without a folder, and allows only the folder w
   assert.ok(granted.includes('--sandbox'));
   assert.deepEqual(permissions(granted).deny, ['command(*)']);
   assert.ok(permissions(granted).allow.includes('write_file(/repo)'));
+  const working = agyGrant('/repo', true);
+  assert.ok(working.includes('--sandbox') && permissions(working).allow.includes('command(*)'));
+  assert.deepEqual(permissions(working).deny, []);
+  assert.deepEqual(permissions(agyGrant(null, true)).deny, ['write_file(*)', 'command(*)']);
 });
 
 test('read grants no writing tool, write adds them, and neither can delete, move or touch secrets', (t) => {

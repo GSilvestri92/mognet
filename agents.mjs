@@ -10,22 +10,23 @@ const modelOrId = (value) => {
   return value;
 };
 
-function run(command, args, { cwd, input = '', shell = false }) {
+function run(command, args, { cwd, input = '', shell = false, timeout = 900000 }) {
   return new Promise((resolve, reject) => {
+    let out = '';
+    let err = '';
     const child = spawn(command, args, { cwd, shell, env: { ...process.env, MOGNET_CHILD: '1' } });
     const timer = setTimeout(() => {
-      reject(new Error('agent timed out after 15 minutes'));
-      // Killing cmd.exe alone leaves the agent running.
-      if (shell && process.platform === 'win32' && child.pid) {
+      // What it had printed names the conversation, which can then be resumed.
+      reject(Object.assign(new Error(`agent timed out after ${Math.round(timeout / 60000)} minutes`), { out }));
+      // Killing cmd.exe or the agent alone leaves what it started running.
+      if (process.platform === 'win32' && child.pid) {
         try {
           execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' });
           return;
         } catch { /* fall back to killing the shell */ }
       }
       child.kill('SIGKILL');
-    }, 900000);
-    let out = '';
-    let err = '';
+    }, timeout);
     child.stdout.setEncoding('utf8').on('data', (d) => (out += d));
     child.stderr.setEncoding('utf8').on('data', (d) => (err += d));
     child.stdin.on('error', () => {}); // An early exit closes the pipe. Report the child's error.
@@ -36,7 +37,7 @@ function run(command, args, { cwd, input = '', shell = false }) {
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(out);
-      else reject(new Error((err || out || `exit ${code}`).trim()));
+      else reject(Object.assign(new Error((err || out || `exit ${code}`).trim()), { out }));
     });
     child.stdin.end(input);
   });
@@ -79,32 +80,41 @@ export const agents = {
     return reply.result;
   },
 
-  async codex(prompt, s) {
+  async codex(prompt, s, { timeout } = {}) {
     const model = (s.model ? ` -c model=${modelOrId(s.model)}` : '') + (s.effort ? ` -c model_reasoning_effort=${modelOrId(s.effort)}` : '') + codexKb();
     const sandbox = s.write ? 'workspace-write' : 'read-only';
     const command = s.id
       ? `codex exec resume --json --skip-git-repo-check -c sandbox_mode=${sandbox}${model} ${modelOrId(s.id)} -`
       : `codex exec --json --skip-git-repo-check -s ${sandbox}${model} -`;
-    const out = await run(command, [], { cwd: s.cwd, input: prompt, shell: true });
     const events = [];
-    for (const line of out.split('\n')) {
-      if (!line.trimStart().startsWith('{')) continue;
-      try { events.push(JSON.parse(line)); } catch { continue; }
+    const read = (out = '') => {
+      for (const line of out.split('\n')) {
+        if (!line.trimStart().startsWith('{')) continue;
+        try { events.push(JSON.parse(line)); } catch { continue; }
+      }
+      s.id ??= events.find((e) => e.type === 'thread.started')?.thread_id;
+    };
+    try {
+      read(await run(command, [], { cwd: s.cwd, input: prompt, shell: true, timeout }));
+    } catch (e) {
+      read(e.out);
+      throw e;
     }
-    s.id ??= events.find((e) => e.type === 'thread.started')?.thread_id;
     const answer = events.filter((e) => e.item?.type === 'agent_message').at(-1)?.item.text;
     if (!answer) throw new Error(events.find((e) => e.type === 'error')?.message ?? 'no answer from codex');
     return answer;
   },
 
-  async agy(prompt, s) {
-    const args = ['-p', prompt, '--output-format', 'json', ...agyGrant(s.write ? s.cwd : null)];
+  async agy(prompt, s, { timeout } = {}) {
+    const args = ['-p', prompt, '--output-format', 'json', ...agyGrant(s.write ? s.cwd : null, s.commands)];
+    // Work on files must stop with this process, not go on in agy's shared server.
+    if (s.commands) args.push('--no-server');
     if (s.id) args.push('--conversation', modelOrId(s.id));
     if (s.model) args.push('--model', modelOrId(s.model));
     if (s.effort) args.push('--effort', modelOrId(s.effort));
-    const reply = JSON.parse(await run(bin('agy'), args, { cwd: s.cwd }));
+    const reply = JSON.parse(await run(bin('agy'), args, { cwd: s.cwd, timeout }));
+    s.id = reply.conversation_id ?? s.id;
     if (reply.status !== 'SUCCESS') throw new Error(reply.error ?? reply.status);
-    s.id = reply.conversation_id;
     if (!reply.response.trim()) throw new Error(`agy answered nothing; denied: ${(reply.denied_actions ?? []).map((a) => a.display_name).join(', ') || 'unknown'}`);
     return reply.response.trim();
   },

@@ -1,7 +1,7 @@
 // Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota:
 // away from a destination that is short, towards one whose week is about to end unused.
 import { join } from 'node:path';
-import { EXPIRING, OLLAMA, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
+import { EXPIRING, OLLAMA, RESERVE, STATE_DIR, WORKERS, readJson, writeJson } from './config.mjs';
 import { kbTools } from './kb.mjs';
 import { wantsWrite } from './permissions.mjs';
 import { quota } from './quota.mjs';
@@ -118,7 +118,18 @@ const fallbacks = {
 // The model and effort that match how hard the request looks.
 const sized = (to, simple) => (!simple ? {} : to === 'claude' ? { model: 'haiku' } : to === 'local' ? {} : { effort: 'low' });
 
-// `options`: { sure, timeout, cached } are for the hook, which must decide quickly; `write` when the user allowed writing.
+// The first agent with quota for work that Claude is short of, as { to, model, effort }, or null.
+export async function takeOver(options) {
+  const claude = await left('claude', '', options);
+  if (claude === null || claude >= RESERVE) return null;
+  for (const { group, ...worker } of WORKERS) {
+    if (await left(worker.to, group, options) >= RESERVE) return worker;
+  }
+  return null;
+}
+
+// `options`: { sure, timeout, cached } are for the hook, which must decide quickly; `write` when the user allowed writing;
+// `work` when another agent may take over, with writing, what Claude has no quota for.
 export async function route(prompt, options = {}) {
   const picked = await classify(prompt, options);
   const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.simple) };
@@ -126,6 +137,12 @@ export async function route(prompt, options = {}) {
   const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '', options);
   if (own === null) return result;
   const short = own < RESERVE;
+  if (short && options.work && picked.to === 'claude') {
+    const worker = await takeOver(options);
+    // With nobody to do the work, a read-only answer elsewhere would not help.
+    if (!worker) return result;
+    return { ...worker, ...(picked.simple && worker.effort && { effort: 'low' }), write: true, reason: `${picked.reason}; claude has ${own}% left` };
+  }
   // Quota about to expire moves only what the model was sure about and what changes no files. The hook
   // answers read-only, so there a prompt meant for Claude stays with Claude.
   if (!short && (!picked.clear || options.write || wantsWrite(prompt) || (options.cached && picked.to === 'claude')

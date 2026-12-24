@@ -3,12 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeJson } from './config.mjs';
+import { STATE_DIR, readJson, writeJson } from './config.mjs';
 
 const file = join(homedir(), '.claude', 'settings.json');
 const script = fileURLToPath(new URL('./hook.mjs', import.meta.url)).replaceAll('\\', '/');
 const command = `node "${script}"`;
-const TIMEOUT = 600; // seconds: the hook may wait for another model's answer
+const TIMEOUT = 2400; // seconds: the hook may wait for another model's work
 
 // Mognet's hook is the one that runs this folder's hook.mjs, however node is named and whichever slashes are used.
 const paths = [script, script.replaceAll('/', '\\')];
@@ -62,4 +62,17 @@ export function hook(action) {
   }
   writeJson(file, result, 2);
   console.log(`mognet ${action}: new Claude Code sessions pick it up`);
+}
+
+// Standing consent, off by default: when Claude is short of quota, the hook lets Codex, or agy after it, do its work, files included.
+export function work(mode) {
+  const config = join(STATE_DIR, 'config.json');
+  if (mode !== undefined) {
+    if (mode !== 'off' && mode !== 'on') throw new Error('usage: node mognet.mjs work [on|off]');
+    // An older hook has a shorter timeout, after which Claude would start while the other agent is still writing.
+    if (mode === 'on' && isOn(read()?.hooks?.UserPromptSubmit ?? [])) hook('on');
+    writeJson(config, { ...readJson(config, {}), work: mode });
+  }
+  const on = readJson(config, {})?.work === 'on';
+  console.log(`Work when Claude is short of quota: ${on ? 'Codex, then agy: they may edit files and run commands in git repositories, and can also write outside them' : 'off'}`);
 }

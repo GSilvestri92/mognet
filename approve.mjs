@@ -18,10 +18,11 @@ function real(path) {
 }
 
 export function inside(folder, path) {
-  // Short names (GIT~1) and streams (.git::$DATA) are other names for the same file.
-  if (/~\d|:/.test(path.replace(/^[a-z]:/i, ''))) return false;
+  // A stream (.git::$DATA) is another name for the same file.
+  if (path.replace(/^[a-z]:/i, '').includes(':')) return false;
   const way = relative(real(folder), real(resolve(folder, path)));
-  return !isAbsolute(way) && !way.split(sep).some((part) => part === '..' || GUARDED.test(part));
+  // So is a short name (GIT~1). Those of existing files are already resolved: the folder itself may have one.
+  return !isAbsolute(way) && !/~\d/.test(way) && !way.split(sep).some((part) => part === '..' || GUARDED.test(part));
 }
 
 // Codex reports a command quoted as for a POSIX shell: raw in single quotes, with backslashes doubled in double quotes.

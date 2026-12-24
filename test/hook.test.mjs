@@ -31,7 +31,7 @@ globalThis.fetch = async (url) => {
     return { ok: true, json: async () => ({ message: { role: 'assistant', content: 'local answer' } }) };
   }
   if (!process.env.FAKE_CHOICE) throw new Error('no decision model');
-  return { ok: true, json: async () => ({ answers: { to: { choice: process.env.FAKE_CHOICE, confidence: Number(process.env.FAKE_SURE ?? 0.9) }, simple: { noul: 0 } } }) };
+  return { ok: true, json: async () => ({ answers: { to: { choice: process.env.FAKE_CHOICE, confidence: Number(process.env.FAKE_SURE ?? 0.9) }, level: { choice: process.env.FAKE_LEVEL ?? 'normal', confidence: 0.9 } } }) };
 };
 `);
 const at = () => Date.now();
@@ -63,7 +63,7 @@ beforeEach(() => {
 test('a first prompt that fits Codex is blocked with its answer, and Codex runs read-only', () => {
   const out = send('review this repository');
   assert.equal(out.decision, 'block');
-  assert.match(out.reason, /^codex says perché\n\n\[mognet: codex - nimble 0\.90/);
+  assert.match(out.reason, /^codex says perché\n\n\[mognet: codex \/ gpt-6\.2-sol \/ effort medium - nimble 0\.90/);
   assert.match(calls()[0].args, /-s read-only/);
   assert.equal(calls()[0].prompt, 'review this repository');
 });
@@ -128,6 +128,53 @@ test('a private exchange is not passed on when the user returns to Claude', () =
   assert.doesNotMatch(JSON.stringify(out), /hunter2|local answer/);
 });
 
+test('"codex:" sends the prompt to Codex, also from an open Claude session, and follow-ups stay there', () => {
+  answered(10);
+  const out = send('Codex: what is wrong here?', { FAKE_CHOICE: 'claude', FAKE_LEVEL: 'hard' });
+  assert.match(out.reason, /^codex says perché\n\n\[mognet: codex \/ gpt-6\.3-astra \/ effort high - asked with "Codex:"/);
+  assert.equal(calls()[0].prompt, 'what is wrong here?');
+  send('and here?');
+  send('codex: and there?', { FAKE_LEVEL: 'simple' });
+  for (const call of calls().slice(1)) assert.match(call.args, /exec resume .*gpt-6\.3-astra.* t1 -/);
+});
+
+test('a named agent never gets private text, images, an empty request or leave to write', () => {
+  assert.match(send('codex: password=hunter2').reason, /^Not sent to codex: this looks private/);
+  assert.match(send('codex: [Image #1] what is this?').reason, /^Not sent/);
+  assert.match(send('codex:').reason, /^Write the request/);
+  assert.equal(calls().length, 0);
+  allowWork();
+  send('codex: fix the bug in calc.js', { PATH });
+  assert.match(calls()[0].args, /-s read-only/);
+  quota(16);
+  send('codex: fix the bug in calc.js', { PATH });
+  assert.match(calls()[1].args, /sandbox_mode=workspace-write/);
+});
+
+test('naming another agent passes the last exchange on, unless it was private', () => {
+  send('local: tell me a joke');
+  send('codex: explain it');
+  assert.match(calls()[0].prompt, /tell me a joke[\s\S]*local answer[\s\S]*explain it/);
+  send('local: password=hunter2 is it strong?');
+  send('codex: go on');
+  assert.equal(calls()[1].prompt, 'go on');
+  assert.match(send('claude: hello').hookSpecificOutput.additionalContext, /go on/);
+});
+
+test('a named agent that fails is not replaced by Claude, and the open conversation stays', () => {
+  send('local: tell me a joke');
+  assert.match(send('codex: explain it', { FAKE_FAIL: '1' }).reason, /^codex failed: codex broke[\s\S]*nobody else was asked/);
+  assert.match(send('another one').reason, /^local answer/);
+});
+
+test('a follow-up that looks easier does not weaken the model of the work', () => {
+  allowWork();
+  quota(16);
+  send('review this repository', { PATH, FAKE_LEVEL: 'hard' });
+  send('fix the typo in calc.js', { PATH, FAKE_LEVEL: 'simple' });
+  assert.match(calls()[1].args, /exec resume .*workspace-write.*gpt-6\.3-astra/);
+});
+
 test('private text in a Codex conversation is blocked and not sent', () => {
   send('review this repository');
   assert.match(send('the password is hunter2').reason, /^Not sent/);
@@ -179,11 +226,11 @@ function allowWork() {
   execFileSync('git', ['init', '-q', home]);
 }
 
-test('with consent and Claude short of quota, Codex does its work with writing and the strong model', () => {
+test('with consent and Claude short of quota, Codex does its work with writing and the model for its difficulty', () => {
   allowWork();
   quota(16);
   // Not recognised as a change to files: the router alone names Claude.
-  const out = send('make the game ready for production', { FAKE_CHOICE: 'claude', PATH });
+  const out = send('make the game ready for production', { FAKE_CHOICE: 'claude', FAKE_LEVEL: 'hard', PATH });
   assert.match(out.reason, /claude has 16% left\. It could edit files and run commands/);
   assert.match(calls()[0].args, /-s workspace-write .*model=gpt-6\.3-astra .*model_reasoning_effort=high/);
   assert.match(calls()[0].prompt, /Do not push/);
@@ -232,7 +279,7 @@ test('work that stops halfway is not started again by Claude, and can be resumed
 
 test('agy takes over only when Codex is short too, and Claude keeps the work when nobody is left', async () => {
   const cache = join(state, 'quota.json');
-  const script = `import { takeOver } from ${JSON.stringify(new URL('../route.mjs', import.meta.url).href)}; console.log(JSON.stringify(await takeOver({ cached: true })))`;
+  const script = `import { takeOver } from ${JSON.stringify(new URL('../route.mjs', import.meta.url).href)}; console.log(JSON.stringify(await takeOver('hard', { cached: true })))`;
   const chosen = (...left) => {
     quota(...left);
     assert.ok(existsSync(cache));
@@ -240,8 +287,8 @@ test('agy takes over only when Codex is short too, and Claude keeps the work whe
     return JSON.parse(r.stdout);
   };
   assert.equal(chosen(16, 20, 90, 90).to, 'codex');
-  assert.deepEqual(chosen(16, 19, 20, 90), { to: 'agy', model: 'gemini-4-neon-high' });
-  assert.deepEqual(chosen(16, 19, 19, 20), { to: 'agy', model: 'claude-sonnet-5-5-high' });
+  assert.deepEqual(chosen(16, 19, 20, 90), { to: 'agy', model: 'gemini-4-carbon-high', level: 'hard' });
+  assert.deepEqual(chosen(16, 19, 19, 20), { to: 'agy', model: 'claude-opus-5-5-medium', level: 'hard' });
   assert.equal(chosen(16, 19, 19, 19), null);
   assert.equal(chosen(20, 90, 90, 90), null);
   allowWork();

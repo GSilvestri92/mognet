@@ -66,6 +66,22 @@ test('private first prompts route locally and a forced cloud destination require
   assert.deepEqual(load(cwd), before);
 });
 
+test('a destination named by the user gets the model for the difficulty, once per conversation', async () => {
+  const offline = globalThis.fetch;
+  let choice = 'hard';
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ answers: { level: { choice, confidence: 0.9 }, fresh: { noul: 0 } } }) });
+  try {
+    await turn('x', { to: 'codex' });
+    choice = 'simple';
+    await turn('y');
+    await turn('z', { to: 'claude' });
+    await turn('w', { new: true, to: 'codex', model: 'mine' });
+  } finally {
+    globalThis.fetch = offline;
+  }
+  assert.deepEqual(calls.map((c) => [c.model, c.effort]), [['gpt-6.3-astra', 'high'], ['gpt-6.3-astra', 'high'], ['haiku', undefined], ['mine', undefined]]);
+});
+
 test('auto is effective for cloud turns only and does not become consent', async () => {
   await ask(['--auto', '--to', 'codex', 'hello']);
   assert.equal(calls[0].write, true);
@@ -75,7 +91,7 @@ test('auto is effective for cloud turns only and does not become consent', async
   setAuto(false);
   await ask(['--to', 'codex', 'hello']);
   assert.equal(calls[2].id, 'codex-id');
-  assert.equal(calls[2].model, 'small');
+  assert.equal(calls[2].model, 'gpt-6.2-sol');
   assert.equal(calls[2].write, false);
 });
 

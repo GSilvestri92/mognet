@@ -6,7 +6,7 @@
 
 1. **Separate pool.** Claude in `agy` has its own 5-hour and weekly limits ("Claude and GPT models"), apart from Gemini and from Claude Code. Sonnet and Opus share it.
 2. **Name the model.** Claude is used only with `--model claude-sonnet-5-5-<effort>` or `claude-opus-5-5-<effort>`.
-3. **Sonnet by default.** Opus uses the quota twice as fast for the same input.
+3. **Sonnet by default**, Opus only for requests judged hard. Opus uses the quota twice as fast for the same input.
 4. **Check the quota first** with `agy usage` (no model call). Check the weekly limit too: it holds only two full 5-hour windows.
 5. **Few large tasks, not many small ones.** Every call carries about 16,600 tokens of `agy` instructions and tools.
 6. **Estimate before sending**, as a percentage of the 5-hour window (halve it for the weekly one):

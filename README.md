@@ -21,6 +21,17 @@ It takes its name from the moogles' mail network in Final Fantasy IX: every requ
 
 <img src="assets/routing.svg" alt="Three checks in order (fixed rules, the local decision model nimble, quota), then one of four destinations: Claude, Codex, Gemini through agy, or the local model" width="100%">
 
+The model depends on how hard the request looks, on whichever subscription it goes to:
+
+| | Simple | Normal | Hard |
+|---|---|---|---|
+| Claude | Haiku | Sonnet | Opus |
+| Codex | GPT-6 Luna | GPT-6.2 Sol | GPT-6.3 Astra |
+| Gemini (`agy`) | Hydrogen | Neon | Carbon |
+| Claude in `agy`, as a fallback | Sonnet, low effort | Sonnet | Opus |
+
+A doubtful difficulty counts as normal. `--model` overrides the choice, and the table is `MODELS` in [config.mjs](config.mjs).
+
 The router runs once, on the first prompt of a conversation. Follow-ups stay with the same model and session.
 
 <img src="assets/conversation.svg" alt="Follow-ups stay with the same model and session, /new starts over. For file changes: read-only, ask [y/N] (the default) or auto-write. Commit and push stay with the user" width="100%">
@@ -121,7 +132,8 @@ mognet on
 
 With the hook on, the first prompt of each new Claude Code session is routed before Claude runs. If another destination clearly fits, that model answers, read-only, and Claude is not called. **Prompts can then reach OpenAI and Google without asking each time.**
 
-- Start a prompt with `claude:` to send it to Claude.
+- Start a prompt with `codex:`, `agy:` (or `gemini:`) or `local:` to choose who answers, at any point of a session. Follow-ups go there too.
+- Start a prompt with `claude:` to send it, or to go back, to Claude. Claude answers with the model of your session: the hook cannot change it.
 - Requests to change files go to Claude, unless `work` is on.
 - `mognet off` removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
 

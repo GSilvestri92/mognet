@@ -1,7 +1,7 @@
 // Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota:
 // away from a destination that is short, towards one whose week is about to end unused.
 import { join } from 'node:path';
-import { EXPIRING, OLLAMA, RESERVE, STATE_DIR, WORKERS, readJson, writeJson } from './config.mjs';
+import { EXPIRING, MODELS, OLLAMA, RESERVE, STATE_DIR, WORKERS, readJson, writeJson } from './config.mjs';
 import { kbTools } from './kb.mjs';
 import { wantsWrite } from './permissions.mjs';
 import { quota } from './quota.mjs';
@@ -15,6 +15,17 @@ const criteria = {
   gemini: 'Web research, latest news, comparing products or reading very long public material',
   local: 'Self-contained text task on the text given: summarize, translate, rewrite, classify, draft a short message, or private data',
 };
+const difficulty = {
+  type: 'choice',
+  instructions: 'How hard is this user request for an AI assistant?',
+  criteria: {
+    simple: 'Quick and mechanical: a short answer, a translation, a rename, a typo, a fact that is easy to look up',
+    normal: 'Ordinary work: one bug, one feature, a review of some code, a comparison, an explanation',
+    hard: 'Demanding: spans a whole system, needs deep reasoning, architecture, security, concurrency, an unknown root cause or extensive research',
+  },
+};
+// In doubt a request is normal: neither the weakest model nor the costliest.
+const levelOf = ({ choice, confidence }) => (confidence >= SURE ? choice : 'normal');
 // Never sent away without a yes: written secrets, known token shapes, private keys, IBAN, tax code, or a request to keep it here.
 // The word "password" alone is ordinary work, so it does not count. Patterns can miss some.
 const PRIVATE = [
@@ -41,24 +52,36 @@ async function decide(state, questions, timeout = 120000) {
   return body.answers;
 }
 
+// How hard a request is, when its destination is already known.
+export async function classifyLevel(prompt, { timeout } = {}) {
+  try {
+    return levelOf((await decide(prompt, { level: difficulty }, timeout)).level);
+  } catch {
+    return 'normal';
+  }
+}
+
+// The model for a destination and a difficulty, as { model, effort, level }. `group`: whose quota in agy.
+export const sized = (to, level, group) => ({ ...MODELS[to === 'agy' && group === 'Claude' ? 'agyClaude' : to][level], level });
+
 // `sure`: the confidence needed to leave Claude. `clear` in the result: the model decided, with that confidence.
 export async function classify(prompt, { sure = SURE, timeout } = {}) {
-  if (isPrivate(prompt)) return { to: 'local', simple: false, reason: 'rule: private words' };
-  if (COORDINATE.test(prompt)) return { to: 'claude', simple: false, reason: 'rule: coordinates other agents' };
+  if (isPrivate(prompt)) return { to: 'local', level: 'normal', reason: 'rule: private words' };
+  if (COORDINATE.test(prompt)) return { to: 'claude', level: 'normal', reason: 'rule: coordinates other agents' };
   try {
     const answers = await decide(prompt, {
       to: { type: 'choice', instructions: 'Which assistant should handle this user request?', criteria },
-      simple: { type: 'noul', instructions: 'Is this a quick, simple request that a small fast model can answer well?' },
+      level: difficulty,
     }, timeout);
     const choice = answers.to.choice === 'gemini' ? 'agy' : answers.to.choice;
     const confidence = answers.to.confidence;
-    const simple = answers.simple.noul >= 0.7;
+    const level = levelOf(answers.level);
     // The local model cannot read the KB.
-    if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', simple, reason: 'rule: needs the KB' };
-    if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', simple, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
-    return { to: choice, simple, clear: true, reason: `${MODEL} ${confidence.toFixed(2)}` };
+    if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', level, reason: 'rule: needs the KB' };
+    if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', level, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
+    return { to: choice, level, clear: true, reason: `${MODEL} ${confidence.toFixed(2)}` };
   } catch (e) {
-    return { to: 'claude', simple: false, reason: `no decision: ${e.message}` };
+    return { to: 'claude', level: 'normal', reason: `no decision: ${e.message}` };
   }
 }
 
@@ -110,20 +133,17 @@ export async function expiring(who, group, options) {
 
 // Where else a request can go. `short`: only when the first choice is short of quota, because it does that work worse.
 const fallbacks = {
-  claude: [{ to: 'agy', model: 'claude-sonnet-5-5-medium', group: 'Claude' }, { to: 'codex' }],
-  codex: [{ to: 'claude' }, { to: 'agy', model: 'claude-sonnet-5-5-medium', group: 'Claude' }],
+  claude: [{ to: 'agy', group: 'Claude' }, { to: 'codex' }],
+  codex: [{ to: 'claude' }, { to: 'agy', group: 'Claude' }],
   agy: [{ to: 'claude' }, { to: 'codex', short: true }],
 };
 
-// The model and effort that match how hard the request looks.
-const sized = (to, simple) => (!simple ? {} : to === 'claude' ? { model: 'haiku' } : to === 'local' ? {} : { effort: 'low' });
-
-// The first agent with quota for work that Claude is short of, as { to, model, effort }, or null.
-export async function takeOver(options) {
+// The first agent with quota for work that Claude is short of, as { to, model, effort, level }, or null.
+export async function takeOver(level, options) {
   const claude = await left('claude', '', options);
   if (claude === null || claude >= RESERVE) return null;
-  for (const { group, ...worker } of WORKERS) {
-    if (await left(worker.to, group, options) >= RESERVE) return worker;
+  for (const { to, group } of WORKERS) {
+    if (await left(to, group, options) >= RESERVE) return { to, ...sized(to, level, group) };
   }
   return null;
 }
@@ -132,16 +152,16 @@ export async function takeOver(options) {
 // `work` when another agent may take over, with writing, what Claude has no quota for.
 export async function route(prompt, options = {}) {
   const picked = await classify(prompt, options);
-  const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.simple) };
+  const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.level) };
   if (picked.to === 'local') return result;
   const own = await left(picked.to, picked.to === 'agy' ? 'Gemini' : '', options);
   if (own === null) return result;
   const short = own < RESERVE;
   if (short && options.work && picked.to === 'claude') {
-    const worker = await takeOver(options);
+    const worker = await takeOver(picked.level, options);
     // With nobody to do the work, a read-only answer elsewhere would not help.
     if (!worker) return result;
-    return { ...worker, ...(picked.simple && worker.effort && { effort: 'low' }), write: true, reason: `${picked.reason}; claude has ${own}% left` };
+    return { ...worker, write: true, reason: `${picked.reason}; claude has ${own}% left` };
   }
   // Quota about to expire moves only what the model was sure about and what changes no files. The hook
   // answers read-only, so there a prompt meant for Claude stays with Claude.
@@ -152,7 +172,7 @@ export async function route(prompt, options = {}) {
   if (!short) {
     for (const next of others) {
       if (!next.soon || await left(next.to, next.group, options) < RESERVE) continue;
-      return { to: next.to, ...(next.model ? { model: next.model } : sized(next.to, picked.simple)),
+      return { to: next.to, ...sized(next.to, picked.level, next.group),
         reason: `${picked.reason}; ${next.to} resets in ${Math.ceil(next.soon.hours)}h with ${next.soon.left}% left` };
     }
     return result;
@@ -161,7 +181,7 @@ export async function route(prompt, options = {}) {
   for (const next of others.sort((a, b) => Boolean(b.soon) - Boolean(a.soon))) {
     const spare = await left(next.to, next.group, options);
     if (spare === null || spare <= best.spare) continue;
-    best = { to: next.to, ...(next.model ? { model: next.model } : sized(next.to, picked.simple)), spare };
+    best = { to: next.to, ...sized(next.to, picked.level, next.group), spare };
     if (spare >= RESERVE) break;
   }
   const { spare, ...choice } = best;

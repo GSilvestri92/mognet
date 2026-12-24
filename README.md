@@ -25,7 +25,7 @@ The router runs once, on the first prompt of a conversation. Follow-ups stay wit
 
 <img src="assets/conversation.svg" alt="Follow-ups stay with the same model and session, /new starts over. For file changes: read-only, ask [y/N] (the default) or auto-write. Commit and push stay with the user" width="100%">
 
-mognet runs only when you call it. The one automatic part is the [Claude Code hook](#claude-code-hook), off by default.
+mognet runs only when you call it. The one automatic part is the [hook for Claude Code and Codex](#hook-for-claude-code-and-codex), off by default.
 
 ## Install
 
@@ -63,7 +63,8 @@ mognet doctor
 | `mognet quota` | Shows the quota left on each subscription. Same as `mognet` alone |
 | `mognet doctor` | Checks the setup |
 | `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards |
-| `mognet on` / `mognet off` / `mognet status` | Installs, removes or shows the [Claude Code hook](#claude-code-hook) |
+| `mognet on\|off [claude\|codex]` | Installs or removes the [hook](#hook-for-claude-code-and-codex). Without a name, in Claude Code |
+| `mognet status [claude\|codex]` | Shows where the hook is on. Without a name, both |
 | `mognet work [on\|off]` | Lets the hook give work to Codex or agy [when Claude is short of quota](#work-when-claude-is-short). Alone, shows the setting |
 | `mognet kb [off\|read\|write]` | Sets access to the optional [Cartographer KB](#cartographer-kb-optional). Alone, shows the setting |
 
@@ -113,17 +114,22 @@ Conversations are read-only until you allow writing. When a prompt looks like a 
 
 Prompts with secrets, tokens, private keys, IBAN, tax codes or the words "confidential"/"riservato" go to the local model. mognet asks before sending such text to a cloud agent. Detection is by pattern, so it can miss some.
 
-## Claude Code hook
+## Hook for Claude Code and Codex
 
 ```powershell
 mognet on
 ```
 
-With the hook on, the first prompt of each new Claude Code session is routed before Claude runs. If another destination clearly fits, that model answers, read-only, and Claude is not called. **Prompts can then reach OpenAI and Google without asking each time.**
+```powershell
+mognet on codex
+```
 
-- Start a prompt with `claude:` to send it to Claude.
-- Requests to change files go to Claude, unless `work` is on.
-- `mognet off` removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
+With the hook on, the first prompt of each new session is routed before Claude, or Codex, runs. If another destination clearly fits, that model answers, read-only, and the program you typed in does not call its own. **Prompts can then reach the other vendors (Anthropic, OpenAI, Google) without asking each time.**
+
+- Codex skips the hook until you approve it: type `/hooks` in Codex and trust it.
+- Start a prompt with `claude:` in Claude Code, or `codex:` in Codex, to keep it there.
+- Requests to change files stay where you typed them, unless `work` is on in Claude Code.
+- `mognet off`, or `mognet off codex`, removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
 
 ### Work when Claude is short
 
@@ -133,7 +139,7 @@ mognet work on
 
 <img src="assets/handover.svg" alt="Priority list: the first with at least 20% quota left does the work, Claude, then Codex, then agy. If nobody has 20%, it stays with Claude" width="100%">
 
-It needs the hook. When Claude has less than 20% of its quota left, Codex or agy does the work in its place.
+It needs the hook in Claude Code, and does not apply to Codex sessions. When Claude has less than 20% of its quota left, Codex or agy does the work in its place.
 
 **This is standing permission to edit files and run commands**, without asking, even on `main` or with uncommitted changes, and possibly outside the folder. The agents are told not to push, merge or publish, but nothing enforces it. It applies only in git repositories and never to private text. `mognet work off` withdraws it.
 

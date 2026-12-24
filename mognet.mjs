@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OLLAMA } from './config.mjs';
 import { quota, run } from './quota.mjs';
-import { hook, work } from './install.mjs';
+import { hook, status, work } from './install.mjs';
 import { kb } from './kb.mjs';
 import { ask, chat, preview, reset, session } from './chat.mjs';
 
@@ -85,9 +85,9 @@ const commands = {
   route: (args) => preview(args.join(' ')),
   session: () => session(),
   new: () => reset(),
-  on: () => hook('on'),
-  off: () => hook('off'),
-  status: () => hook(),
+  on: (args) => hook('on', args[0]),
+  off: (args) => hook('off', args[0]),
+  status: (args) => status(args[0]),
   kb: (args) => kb(args[0]),
   work: (args) => work(args[0]),
 };
@@ -95,7 +95,7 @@ const commands = {
 async function main([command = 'quota', ...args]) {
   // Own keys only: `constructor` or `toString` are not commands.
   if (!Object.hasOwn(commands, command)) {
-    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on | off | status | kb [off|read|write] | work [on|off]]');
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex] | kb [off|read|write] | work [on|off]]');
     process.exit(2);
   }
   try {

@@ -12,6 +12,7 @@ const temp = mkdtempSync(join(tmpdir(), 'mognet-cli-'));
 after(() => rmSync(temp, { recursive: true, force: true }));
 // Every state and settings file goes to a throwaway home, inherited by the children.
 process.env.HOME = process.env.USERPROFILE = temp;
+delete process.env.CODEX_HOME; // it would point to the real one
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
 // Each fake answers as the real CLI does; FAKE_<NAME>=fail makes it fail, =exit makes it quit at once.
@@ -142,10 +143,13 @@ test('every vendor failing gives three "not readable" lines, codex with its exit
   ]);
 });
 
-test('status, on and off reach the Claude Code hook settings', () => {
-  assert.equal(cli(['status']).stdout.trim(), 'mognet is off');
+test('on and off reach the Claude Code hook settings unless Codex is named, and status shows both', () => {
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: off');
   assert.equal(cli(['on']).status, 0);
-  assert.equal(cli(['status']).stdout.trim(), 'mognet is on');
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: on\nCodex: off');
+  assert.equal(cli(['on', 'codex']).status, 0);
+  assert.equal(cli(['status', 'codex']).stdout.trim(), 'Codex: on');
   assert.equal(cli(['off']).status, 0);
-  assert.equal(cli(['status']).stdout.trim(), 'mognet is off');
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: on');
+  assert.equal(cli(['on', 'agy']).status, 1);
 });

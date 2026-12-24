@@ -1,0 +1,89 @@
+// What differs between the programs whose prompts mognet's hook receives. hook.mjs holds everything they share.
+// Each one: `home`, its own agent, which keeps every prompt that no other destination clearly fits; `label`, its name
+// in messages; `ignore`, prompts never routed; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
+// model when quota is low; `read(input, session)`, null to do nothing at all, else { attended: a person is typing,
+// answered: this session is no longer at its first prompt, size: tokens of context }; and `write(result)`, the output.
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
+
+const print = (value) => writeSync(1, JSON.stringify(value) + '\n');
+
+// Claude Code and Codex take the same JSON. result: { block } or { messages, context }.
+function write({ block, messages = [], context }) {
+  if (block) return print({ decision: 'block', reason: block });
+  if (!messages.length && !context) return;
+  print({
+    ...(messages.length && { systemMessage: messages.join(' ') }),
+    ...(context && { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }),
+  });
+}
+
+// What the end of a Claude Code transcript tells: whether Claude has answered yet, and the context of its last call.
+function claudeTranscript(path) {
+  if (!path || !existsSync(path)) return { answered: false, size: 0 };
+  const fd = openSync(path, 'r');
+  const length = fstatSync(fd).size;
+  const buffer = Buffer.alloc(Math.min(length, 400000));
+  readSync(fd, buffer, 0, buffer.length, length - buffer.length);
+  closeSync(fd);
+  for (const line of buffer.toString('utf8').split('\n').reverse()) {
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const u = !entry.isSidechain && entry.message?.usage;
+    if (u) return { answered: true, size: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) };
+  }
+  // A long transcript with no usage in its last part is not a new session.
+  return { answered: length > buffer.length, size: 0 };
+}
+
+const claude = {
+  home: 'claude',
+  label: 'Claude',
+  // Commands, pasted images and turns that Claude Code starts by itself.
+  ignore: /^[/!#<]|\[Image\b/,
+  work: true,
+  quotaHint: (left, others) => `The user's Claude quota is at ${left}% (other destinations: ${others}). For self-contained work, consider the delegate-models skill and say so briefly.`,
+  read: (input) => ({
+    // People type here. Scripts (`claude -p`, the SDK) expect Claude's own answer. One started from inside a
+    // session inherits its entry point, but Claude Code marks it as not attended.
+    attended: ['cli', 'claude-desktop', 'claude-vscode'].includes(process.env.CLAUDE_CODE_ENTRYPOINT)
+      && process.env.CLAUDE_CODE_SESSION_ATTENDED !== '0',
+    ...claudeTranscript(input.transcript_path),
+  }),
+  write,
+};
+
+const LONG = 4000000; // bytes: a transcript this long is not a new session
+
+// The hook's input does not say who is typing. The first line of the transcript does: `source` is "exec" for
+// `codex exec`, and `originator` names the program, because scripts on the app server have the same `source` as the
+// editors. Codex does not promise this format, so whatever is missing or unknown means that nobody is typing.
+function codexTranscript(path) {
+  const nobody = { attended: false, answered: true };
+  if (!path || !existsSync(path) || statSync(path).size > LONG) return nobody;
+  const text = readFileSync(path, 'utf8');
+  let first;
+  try { first = JSON.parse(text.slice(0, text.indexOf('\n') + 1)); } catch { return nobody; }
+  const { source, originator } = first?.type === 'session_meta' && first.payload ? first.payload : {};
+  return {
+    attended: ['cli', 'vscode'].includes(source) && /^(?:codex-tui|codex_cli_rs|codex_vscode|Codex .+)$/.test(originator),
+    answered: text.includes('"role":"assistant"'),
+  };
+}
+
+const codex = {
+  home: 'codex',
+  label: 'Codex',
+  // As above, and prompts that name a Codex skill ($name) or plugin.
+  ignore: /^[/!#<]|\[Image\b|(?:^|[\s[])\$[a-z]|\]\(plugin:/,
+  work: false,
+  read(input, session) {
+    if (input.agent_id) return null; // a subagent, with its parent's session id
+    const { attended, answered } = codexTranscript(input.transcript_path);
+    // `own` is mognet's own record that Codex got a prompt of this session. The transcript covers the sessions
+    // that mognet has not seen, or has forgotten.
+    return attended ? { attended, answered: Boolean(session.own) || answered, size: 0 } : null;
+  },
+  write,
+};
+
+export const harnesses = { claude, codex };

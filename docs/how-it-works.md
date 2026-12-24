@@ -4,7 +4,7 @@ Details behind the [README](../README.md).
 
 ## Routing a first prompt
 
-1. **Fixed rules.** Private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local. On follow-ups, or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. A request naming both Codex and Gemini goes to Claude.
+1. **Fixed rules.** Private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local. On follow-ups, or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. A request naming both Codex and Gemini goes to Claude. In the hook, one naming two other agents stays where it was typed.
 2. **A local decision model** chooses: `nimble`, unless you selected another with `mognet model decision`. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
 3. **Difficulty.** The decision model also says whether the request is simple, normal or hard, and that chooses the model (`MODELS` in [config.mjs](../config.mjs)). With confidence under 0.6 it counts as normal. It applies to `--to`, to models named in the hook and to fallbacks as well; an open conversation keeps its model.
 4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude in `agy` (see [RULES.md](../RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
@@ -74,6 +74,18 @@ It works as in Claude Code, with Codex in Claude's place: `codex:` instead of `c
 Codex does not tell a hook whether a person is typing. mognet reads it from the first line of the session's transcript: the CLI, the VS Code extension and the desktop app are routed; `codex exec`, subagents and other programs are not. Codex does not promise that format, so if it changes nothing is routed. Whether a prompt is the first comes from mognet's own record of the session, and from the transcript for sessions it has not seen.
 
 If Codex runs through its background server, the hook gets that server's environment, so `MOGNET_HOOK=off` set in one shell may not reach it.
+
+### In Antigravity
+
+`mognet on agy` adds two plugins of its own, `mognet` and `mognet-answer`, in `~/.gemini/config/plugins`, and touches no other file. They need `agy` 1.6.1 or later; tried with 1.6.4.
+
+It works as in Codex, with Gemini in Codex's place: `gemini:` (or `agy:`) returns to Gemini, every answer is read-only, and `work` does not apply. `claude:`, `codex:` and `local:` ask that model. The differences:
+
+- **Private text gets at most 25 seconds.** `agy` gives this kind of hook 30 seconds, then sends the prompt to Gemini. So mognet refuses the prompt when the local model is slower, for example while it loads: try again.
+- Private text answered by the local model never enters the conversation. Any other prompt sent elsewhere stays in it, without its answer: Gemini reads it at its next turn, and with `gemini:` it also gets the last exchange.
+- `agy` shows the answer as an error, with a warning sign, which a hook cannot change. mognet formats it and says whose it is.
+- The quota warning is about the models in use: Gemini, or Claude in `agy`.
+- Each prompt waits about half a second more, because mognet reads the command line of the `agy` that started the hook to tell whether a person is typing. `agy -p`, `agy acp`, the shared server, the desktop app and the IDE are not routed.
 
 ### Work when Claude is short
 

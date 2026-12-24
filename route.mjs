@@ -39,7 +39,8 @@ const PRIVATE = [
 export const isPrivate = (text) => PRIVATE.some((pattern) => pattern.test(text));
 // A request that names two other agents asks to coordinate them: that is the job of the agent the user is typing to.
 const COORDINATE = /(?=.*\bcodex\b)(?=.*\b(?:gemini|agy)\b)/is;
-const COORDINATE_CLAUDE = /(?=.*\bclaude\b)(?=.*\b(?:gemini|agy)\b)/is; // the same, typed to Codex
+// The same, typed to Codex or to Gemini.
+const COORDINATE_HOME = { codex: /(?=.*\bclaude\b)(?=.*\b(?:gemini|agy)\b)/is, agy: /(?=.*\bclaude\b)(?=.*\bcodex\b)/is };
 const SURE_LOCAL = 0.8; // the local model is weak and sees no files: ask more before trusting it with a task
 
 async function decide(state, questions, timeout = 120000) {
@@ -73,7 +74,7 @@ export const sized = (to, level, group) => ({ ...MODELS[to === 'agy' && group ==
 export async function classify(prompt, { sure = SURE, timeout, home = 'claude' } = {}) {
   const keep = (level, reason) => ({ to: home, level, reason, ...(home !== 'claude' && { stays: true }) });
   if (isPrivate(prompt)) return { to: 'local', level: 'normal', reason: 'rule: private words' };
-  if (COORDINATE.test(prompt) || (home === 'codex' && COORDINATE_CLAUDE.test(prompt))) return keep('normal', 'rule: coordinates other agents');
+  if (COORDINATE.test(prompt) || COORDINATE_HOME[home]?.test(prompt)) return keep('normal', 'rule: coordinates other agents');
   try {
     const answers = await decide(prompt, {
       to: { type: 'choice', instructions: 'Which assistant should handle this user request?', criteria },

@@ -1,5 +1,5 @@
-// Mognet's only automatic part is its hook in Claude Code and Codex: on and off add and remove it. Nothing else in their files is touched.
-import { existsSync, readFileSync } from 'node:fs';
+// Mognet's only automatic part is its hook in Claude Code, Codex and Antigravity's CLI: on and off add and remove it. Nothing else in their files is touched.
+import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +22,24 @@ const places = {
     entry: { type: 'command', command: `node "${script}" codex`, timeout: 660, additionalContextLimit: 8000 },
     next: 'Codex skips it until you approve it: open codex, type /hooks and trust it',
   },
+  agy: { label: 'Antigravity', next: 'new agy sessions pick it up' },
+};
+// In agy the hook is two plugins of its own, because no kind of plugin offers both events (hook.mjs says why it needs them).
+const SPEC = 'https://agent-plugins.org/schemas/1.1.0';
+const agyConfig = join(homedir(), '.gemini', 'config');
+const about = { version: '1.0.0', description: 'Routes the prompts typed in agy. Remove it with: mognet off agy' };
+const plugins = {
+  mognet: {
+    'plugin.json': { $schema: `${SPEC}/plugin.schema.json`, name: 'mognet', ...about },
+    'hooks.json': { $schema: `${SPEC}/hooks.schema.json`, hooks: { UserPromptSubmit: [{ command: 'node', args: [script, 'agy'] }] } },
+  },
+  'mognet-answer': {
+    'plugin.json': { name: 'mognet-answer', ...about },
+    'hooks.json': { mognet: { PreInvocation: [{ type: 'command', command: `node "${script}" agy`, timeout: 660 }] } },
+  },
 };
 function place(name) {
-  if (!Object.hasOwn(places, name)) throw new Error('usage: node mognet.mjs on|off|status [claude|codex]');
+  if (!Object.hasOwn(places, name)) throw new Error('usage: node mognet.mjs on|off|status [claude|codex|agy]');
   return places[name];
 }
 
@@ -61,8 +76,40 @@ function without(list) {
   });
 }
 
+// Both plugins are needed: the second one only acts on what the first has seen.
+function agyState() {
+  const names = Object.keys(plugins);
+  const found = names.filter((name) => existsSync(join(agyConfig, 'plugins', name, 'hooks.json')));
+  if (!found.length) return 'off';
+  if (found.length < names.length) return 'incomplete: run `mognet on agy` again';
+  const chosen = readJson(join(agyConfig, 'config.json'), {})?.plugins;
+  return names.some((name) => chosen?.[name]?.enabled === false) ? 'installed, but disabled in agy\'s /plugin' : 'on';
+}
+
+function agyHook(action) {
+  const folders = Object.entries(plugins).map(([name, files]) => [join(agyConfig, 'plugins', name), files]);
+  // A folder with these names that mognet did not write is somebody else's.
+  for (const [folder] of folders) {
+    const description = readJson(join(folder, 'plugin.json'), null)?.description;
+    if (existsSync(folder) && readdirSync(folder).length && description !== about.description) throw new Error(`${folder} is not mognet's: mognet left it as it is`);
+  }
+  for (const [folder, files] of folders) {
+    for (const [file, content] of Object.entries(files)) {
+      if (action === 'on') writeJson(join(folder, file), content, 2);
+      else rmSync(join(folder, file), { force: true });
+    }
+    if (action === 'off' && existsSync(folder) && !readdirSync(folder).length) rmdirSync(folder);
+  }
+}
+
 export function hook(action, name = 'claude') {
   const { label, file, entry, next: after } = place(name);
+  if (name === 'agy') {
+    const was = agyState();
+    if (action === 'off' && was === 'off') return console.log(`mognet is off in ${label}`);
+    agyHook(action);
+    return console.log(`mognet ${action}: ${action === 'off' ? `new ${label} sessions no longer use it` : after}`);
+  }
   const settings = read(file);
   const list = settings?.hooks?.UserPromptSubmit ?? [];
   if (action !== 'on' && action !== 'off') return console.log(`mognet is ${isOn(list) ? 'on' : 'off'}`);
@@ -87,7 +134,7 @@ export function hook(action, name = 'claude') {
 export function status(name) {
   for (const { label, file } of name === undefined ? Object.values(places) : [place(name)]) {
     try {
-      console.log(`${label}: ${isOn(read(file)?.hooks?.UserPromptSubmit ?? []) ? 'on' : 'off'}`);
+      console.log(`${label}: ${!file ? agyState() : isOn(read(file)?.hooks?.UserPromptSubmit ?? []) ? 'on' : 'off'}`);
     } catch (e) {
       console.error(`${label}: ${e.message}`);
       process.exitCode = 1;

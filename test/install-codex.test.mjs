@@ -39,11 +39,11 @@ test('on writes only Codex\'s file and says that Codex must approve the hook', (
   assert.match(said(t, () => hook('on', 'codex')), /\/hooks/);
   assert.deepEqual(saved(), { hooks: { UserPromptSubmit: [{ hooks: [ours] }] } });
   assert.equal(existsSync(settings), false);
-  assert.equal(said(t, status), 'Claude Code: off\nCodex: on');
+  assert.equal(said(t, status), 'Claude Code: off\nCodex: on\nAntigravity: off');
   assert.equal(said(t, () => status('codex')), 'Codex: on');
   said(t, () => hook('on'));
   said(t, () => hook('off', 'codex'));
-  assert.equal(said(t, status), 'Claude Code: on\nCodex: off');
+  assert.equal(said(t, status), 'Claude Code: on\nCodex: off\nAntigravity: off');
 });
 
 test('on then off gives back exactly the hooks already there', (t) => {
@@ -67,7 +67,7 @@ test('a damaged hooks.json is refused and stays untouched, and the other status 
     put(file, text);
     for (const action of ['on', 'off']) assert.throws(() => said(t, () => hook(action, 'codex')), /hooks\.json is damaged/, text);
     const code = process.exitCode;
-    assert.match(said(t, status), /^Claude Code: off\nCodex: .*hooks\.json is damaged/);
+    assert.match(said(t, status), /^Claude Code: off\nAntigravity: off\nCodex: .*hooks\.json is damaged/);
     assert.equal(process.exitCode, 1);
     process.exitCode = code;
     assert.equal(readFileSync(file, 'utf8'), text);
@@ -75,7 +75,7 @@ test('a damaged hooks.json is refused and stays untouched, and the other status 
 });
 
 test('an unknown name is refused and writes nothing', () => {
-  for (const name of ['agy', 'toString', '']) {
+  for (const name of ['gemini', 'toString', '']) {
     assert.throws(() => hook('on', name), /usage/);
     assert.throws(() => status(name), /usage/);
   }

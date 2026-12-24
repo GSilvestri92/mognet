@@ -1,11 +1,15 @@
 // What differs between the programs whose prompts mognet's hook receives. hook.mjs holds everything they share.
 // Each one: `home`, its own agent, which keeps every prompt that no other destination clearly fits; `label`, its name
-// in messages; `ignore`, prompts never routed; `named`, optional, a prefix that sends a prompt to the agent it names; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
+// in messages; `prefix`, what keeps a prompt there, when it is not the name of `home`; `ignore`, prompts never routed; `named`, optional, a prefix that sends a prompt to the agent it names; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
 // model when quota is low; `read(input, session)`, null to do nothing at all, else { attended: a person is typing,
 // answered: this session is no longer at its first prompt, size: tokens of context, and with `named` exchange(): the
 // home agent's last { prompt, answer }, undefined when there is none, null when it cannot be read }; and `write(result, seen)`,
-// the output, where `seen` is what `read` returned.
+// the output, where `seen` is what `read` returned. agy runs the hook twice for a prompt, as hook.mjs explains: `step(input)`
+// says which of the two this is, and `write` finds it in `seen`. `group` in `seen`: the part of the home agent's quota that this session uses.
+import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { toAnsi } from './markdown.mjs';
 
 const print = (value) => writeSync(1, JSON.stringify(value) + '\n');
@@ -163,4 +167,78 @@ const codex = {
   write: codexWrite,
 };
 
-export const harnesses = { claude, codex };
+// What agy's transcript tells: whether Gemini has answered, the context of its last call, and its last final answer (one
+// that calls no tool) with the request before it. agy does not promise this format.
+function agyTranscript(id) {
+  const path = join(homedir(), '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
+  if (!/^[\w-]+$/.test(id) || !existsSync(path)) return { answered: false, size: 0, exchange: () => undefined };
+  const { text, long } = ends(path);
+  let answered = long;
+  let size = 0;
+  let prompt;
+  let last = null;
+  for (const line of text.split('\n')) {
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const { type, status, content, tool_calls: tools } = entry ?? {};
+    if (type === 'USER_INPUT' && typeof content === 'string') prompt = (/<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/.exec(content)?.[1] ?? content).trim();
+    if (type !== 'PLANNER_RESPONSE' || status !== 'DONE') continue;
+    answered = true;
+    size = (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0);
+    if (!tools?.length && typeof content === 'string' && content.trim() && prompt) last = { prompt, answer: content.trim() };
+  }
+  return { answered, size, exchange: () => (answered ? last : undefined) };
+}
+
+// Whether a person is typing, from the command line of the agy that started this hook: neither the hook's input nor the
+// transcript says it. With `-p` and the other ways to run agy from a program nobody is, and whatever cannot be read
+// counts as nobody. The desktop app and the IDE are other programs, so they count as nobody too.
+export function typedInAgy(commandLine) {
+  const [program = '', ...args] = (commandLine.match(/(?:"(?:\\.|[^"\\])*"|[^\s"])+/g) ?? []).map((a) => a.replaceAll('"', ''));
+  return /(?:^|[\\/])agy(?:\.exe)?$/i.test(program)
+    && !/^[^-]/.test(args[0] ?? '-') // a subcommand such as `acp` or `server`
+    && !args.some((a) => /^--?(?:p|print|prompt|input-format|output-format|hub|remote-agent)(?:=|$)/.test(a));
+}
+function agyCommandLine() {
+  const look = `$id = ${process.ppid}; foreach ($i in 1..4) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"; if (-not $p) { break }; if ($p.Name -eq 'agy.exe') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $p.CommandLine; break }; $id = $p.ParentProcessId }`;
+  try {
+    return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', look], { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+// agy's two events take different output, both strict: an unknown key makes agy ignore it all, and call Gemini.
+// Of what a hook can say, its terminal shows only errors, as they are, ANSI styles included.
+function agyWrite({ block, reply, messages = [], context }, { step }) {
+  let text = block;
+  if (reply) {
+    // Failing here would let the prompt through to Gemini, private or not.
+    try { text = `\x1b[0m\x1b[1m${NAMES[reply.from] ?? 'Codex'} answered, through mognet. Nothing went wrong.\x1b[0m\n\n${toAnsi(reply.answer)}\n\n${reply.note}`; } catch {}
+  }
+  if (step === 'prompt') return block && print({ decision: 'deny', reason: text });
+  const error = (userMessage) => ({ errorMessage: { userMessage } });
+  if (block) return print({ injectSteps: [error(text)], terminationBehavior: 'terminate' });
+  const steps = [...(messages.length ? [error(messages.join(' '))] : []), ...(context ? [{ systemMessage: { systemMessage: context } }] : [])];
+  print(steps.length ? { injectSteps: steps } : {});
+}
+
+const agy = {
+  home: 'agy',
+  label: 'Gemini',
+  prefix: 'gemini',
+  step: (input) => (input.hook_event_name === 'UserPromptSubmit' ? 'prompt' : 'answer'),
+  ignore: /^[/!#<]|\[Image\b/,
+  named: /^(claude|codex|local):\s+(?=\S)/i,
+  work: false,
+  read(input, session) {
+    // 'answer' comes before every call to the model, also after each tool and in turns that nobody asked for: only the
+    // first call after a prompt that a person typed counts.
+    if (this.step(input) === 'prompt' ? !typedInAgy(agyCommandLine()) : input.invocationNum || !session.pending) return null;
+    const { answered, ...seen } = agyTranscript(input.session_id ?? input.conversationId);
+    return { attended: true, ...seen, answered: Boolean(session.own) || answered, group: /^gemini/i.test(input.modelName ?? 'gemini') ? 'Gemini' : 'Claude' };
+  },
+  write: agyWrite,
+};
+
+export const harnesses = { claude, codex, agy };

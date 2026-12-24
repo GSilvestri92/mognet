@@ -6,13 +6,15 @@ Details behind the [README](../README.md).
 
 1. **Fixed rules.** Private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local. On follow-ups, or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. A request naming both Codex and Gemini goes to Claude. In the hook, one naming two other agents stays where it was typed.
 2. **A local decision model** chooses: `nimble`, unless you selected another with `mognet model decision`. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
-3. **Difficulty.** The decision model also says whether the request is simple, normal or hard, and that chooses the model (`MODELS` in [config.mjs](../config.mjs)). With confidence under 0.6 it counts as normal. It applies to `--to`, to models named in the hook and to fallbacks as well; an open conversation keeps its model.
+3. **Difficulty.** The decision model also says whether the request is simple, normal or hard, and that chooses the model (`MODELS` in [src/config.mjs](../src/config.mjs)). With confidence under 0.6 it counts as normal. It applies to `--to`, to models named in the hook and to fallbacks as well; an open conversation keeps its model.
 4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude in `agy` (see [RULES.md](../RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
 5. **Quota about to expire is used first.** When another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when the decision model was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from the program it was typed in for this reason.
 
 Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. It may search the web and open pages without asking, because nobody could answer the request.
 
 Quota is read from `claude -p /usage`, `codex app-server` (`account/rateLimits/read`) and `agy usage`. No model is called.
+
+[Availability](../src/routing/availability.mjs) caches a vendor's windows for five minutes in `~/.mognet/quota.json`. Both routing and answer checks calculate the lowest balance and the weekly reset from the same reading. If a provider fails, the checker skips it for that check. The hook uses cached data while a separate process refreshes old entries.
 
 ## Conversations
 
@@ -21,6 +23,12 @@ Conversations, write consent and auto mode belong to the folder where mognet is 
 State is in `~/.mognet/session.json`. Local conversations are saved there in clear, without the content of attached files; `mognet new` removes them.
 
 Unknown options are errors; `--` ends the options.
+
+## Watching activity
+
+[Agent turns](../src/agents/agents.mjs) report status changes to [activity.mjs](../src/activity.mjs). Each turn has its own file under `~/.mognet/activity/`. It holds the folder, a label for the agent and model, and up to 20 recent events. Prompts, answers, command arguments, tool results and error details stay out of these files.
+
+[The monitor](../src/cli/watch.mjs) polls every 750 ms and displays new events for the current folder. A running turn refreshes its file every five seconds. The next scan removes files older than 30 seconds. If an unfinished turn disappears, the monitor reports that updates stopped.
 
 ## Checking an answer
 
@@ -97,9 +105,11 @@ With `mognet work on`, when Claude has less than 20% left, the hook hands its wo
 
 The model depends on the difficulty. A follow-up can move the conversation to a stronger model, never to a weaker one.
 
+Delegated agents are told to push, open or merge pull requests, or publish only when you explicitly ask, and then to go ahead without a second confirmation. This instruction is part of their prompt. Each CLI still controls which commands can run, and with `work ask` such commands also go through the approval window.
+
 With none left, the work stays with Claude. `mognet work off` applies to open conversations too.
 
-A turn can last 30 minutes, with nothing shown until it ends. If the agent stops halfway, Claude is not started on top of its changes: write "continue" to resume.
+A turn can last 30 minutes. Run `mognet watch` in another terminal in the same folder to see progress while the hook waits for the answer. If the agent stops halfway, Claude is not started on top of its changes: write "continue" to resume.
 
 ### Approving commands
 

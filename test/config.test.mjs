@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, afterEach, beforeEach } from 'node:test';
-import { writeJson } from '../config.mjs';
+import { writeJson } from '../src/config.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'mognet-config-'));
 after(() => rmSync(folder, { recursive: true, force: true }));

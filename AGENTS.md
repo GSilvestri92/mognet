@@ -4,23 +4,30 @@ mognet is a Windows Node (>=22, ESM, no dependencies) CLI that routes prompts to
 Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md](docs/measurements.md).
 
 ## Code map
-- `mognet.mjs`: CLI commands and `doctor`
-- `chat.mjs`: turns and the interactive loop
-- `agents.mjs`: one function per vendor
-- `codex.mjs`: Codex turns that stop for approval (`work ask`)
-- `approve.mjs`: which requests need the user, and the window that asks
-- `check.mjs`: second opinion from another model family (`--check`, `/check`)
-- `permissions.mjs`: write consent
-- `state.mjs`: saved conversations per folder
-- `route.mjs`: destination choice and private-text detection
-- `models.mjs`: which Ollama models decide and answer (`mognet model`)
-- `quota.mjs`: quota checks through vendor CLIs
-- `kb.mjs`: optional Cartographer KB, off by default
-- `hook.mjs`: the prompt hook, common to every program it runs in
-- `harness.mjs`: one adapter per program (Claude Code, Codex, `agy`): who is typing, first prompt or not, output
-- `markdown.mjs`: Markdown to ANSI styles, for answers shown in Codex's terminal
-- `install.mjs`: `on`/`off`/`status`/`work`
-- `config.mjs`: shared constants and atomic JSON files
+
+Keep both entry points at the repository root. `npm link` uses `mognet.mjs`, and installed hooks store the absolute path of `hook.mjs`.
+
+| Path | Responsibility |
+|---|---|
+| `mognet.mjs` | Command dispatch, quota display, context and doctor |
+| `hook.mjs` | Hook events, session persistence, warnings and background quota refresh |
+| `src/cli/chat.mjs` | Arguments, terminal input, interactive commands and session display |
+| `src/cli/turn.mjs` | One ask or chat turn, permission checks, session updates and output |
+| `src/cli/check.mjs` | Read-only second opinion from a different model family |
+| `src/cli/watch.mjs` | Terminal monitor for turns in the current folder |
+| `src/routing/classify.mjs` | Privacy rules, Ollama decisions and difficulty |
+| `src/routing/availability.mjs` | Quota cache, lowest balance and weekly resets from the same reading |
+| `src/routing/route.mjs` | Model selection, fallbacks and work handover |
+| `src/agents/agents.mjs` | Vendor adapters and local attachments |
+| `src/agents/process.mjs` | JSON stream decoding, process execution and termination |
+| `src/agents/quota.mjs` | Vendor CLI quota readers and parsers |
+| `src/agents/codex.mjs`, `src/agents/approve.mjs` | Codex app-server and approval rules and dialog for `work ask` |
+| `src/hooks/delegate.mjs` | Handover, previous exchange, deadlines and failure handling |
+| `src/hooks/harness.mjs`, `src/hooks/markdown.mjs` | Host-specific transcripts, input events and output rendering |
+| `src/hooks/install.mjs` | Hook registration, status and work settings |
+| `src/config.mjs`, `src/state.mjs` | Constants, settings, atomic JSON writes and per-folder conversations |
+| `src/activity.mjs` | Short-lived progress records shared by CLI turns and hooks |
+| `src/models.mjs`, `src/kb.mjs`, `src/permissions.mjs` | Ollama selection, optional KB grants and file write consent |
 
 ## Invariants
 - Use vendors only through their own CLI and login; no API keys and no paid usage.
@@ -29,4 +36,4 @@ Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md]
 - Leave the user's own settings and hooks alone.
 
 ## Checks
-Run `node --test`. Tests run offline and spend no quota.
+Run `node --test`. Tests run offline and spend no quota. Tests under `test/` follow the source directories. Shared fixtures live in `fixtures/`, outside automatic test discovery. Call `temporaryHome()` before importing code that resolves paths at module load time.

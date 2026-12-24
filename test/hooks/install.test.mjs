@@ -1,10 +1,10 @@
 // The Claude Code hook settings. No model, vendor CLI or network is called.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { temporaryHome } from '../../fixtures/home.mjs';
+import { installAgents, temporaryHome } from '../../fixtures/home.mjs';
 
 const temp = temporaryHome('install');
 
@@ -128,9 +128,17 @@ test('a settings.json starting with a byte order mark is read', (t) => {
   assert.deepEqual(saved(), { model: 'x', hooks: { UserPromptSubmit: [{ hooks: [ours] }] } });
 });
 
+test('on Linux `work ask` needs the program that asks', { skip: ['win32', 'darwin'].includes(process.platform) }, (t) => {
+  const path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  process.env.PATH = installAgents('codex');
+  assert.throws(() => work('ask'), /needs zenity/);
+});
+
 test('work is off by default, keeps the other settings, and renews an installed hook', (t) => {
   const log = t.mock.method(console, 'log', () => {});
   const config = join(temp, '.mognet', 'config.json');
+  process.env.PATH = `${installAgents('zenity')}${delimiter}${process.env.PATH}`;
   work();
   assert.match(log.mock.calls.at(-1).arguments[0], /: off$/);
   mkdirSync(dirname(config), { recursive: true });

@@ -1,9 +1,8 @@
-import { activityRecords } from '../activity.mjs';
-import { folderKey } from '../config.mjs';
+import { activityRecords, realFolder } from '../activity.mjs';
 
 export async function watch(args) {
   if (args.length) throw new Error('usage: mognet watch');
-  const cwd = folderKey(process.cwd());
+  const cwd = realFolder(process.cwd());
   let seen = new Map();
   console.log('Watching mognet activity in this folder. Press Ctrl+C to stop.');
   const poll = () => {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import childProcess from 'node:child_process';
@@ -26,6 +26,7 @@ childProcess.spawn = () => {
 childProcess.execFileSync = (...args) => { killed = args; };
 syncBuiltinESMExports();
 const { agents, runAgent } = await import('../../src/agents/agents.mjs');
+const { activityRecords, realFolder } = await import('../../src/activity.mjs');
 const { LOCAL_MODEL, OLLAMA } = await import('../../src/config.mjs');
 
 test('Codex skips broken lines and decodes a split UTF-8 character in the final answer', async () => {
@@ -100,6 +101,18 @@ test('watch reads ongoing turns from a separate process and filters by folder', 
   turn.stdout.write('{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n');
   turn.emit('close', 0);
   assert.deepEqual(await settled, [{ status: 'fulfilled', value: 'ok' }, { status: 'fulfilled', value: 'ok' }]);
+});
+
+test('activity reported through a link to the folder belongs to the folder', async () => {
+  const folder = join(home, 'real');
+  const link = join(home, 'link');
+  mkdirSync(folder);
+  symlinkSync(folder, link, 'junction');
+  const pending = runAgent('codex', 'x', { cwd: link });
+  assert.equal(activityRecords(realFolder(folder)).length, 1);
+  child.stdout.write('{"item":{"type":"agent_message","text":"ok"}}\n');
+  child.emit('close', 0);
+  await pending;
 });
 
 test('Codex timeout stops the Windows process tree after 15 minutes', async (t) => {

@@ -38,9 +38,23 @@ The router runs once, on the first prompt of a conversation. Follow-ups stay wit
 
 mognet runs only when you call it. The one automatic part is the [hook for Claude Code, Codex and Antigravity](#hook-for-claude-code-codex-and-antigravity), off by default.
 
+## Requirements
+
+| | What for | Needed |
+|---|---|---|
+| Windows and Node 22 or later | Running mognet | Yes |
+| [Ollama](https://ollama.com/download) 0.35.0 or later, running | Hosting the models below on this computer | Yes |
+| A **decision model** in Ollama | Choosing the destination and the difficulty of each request | Yes |
+| Claude Code, logged in with a subscription | Default destination: it gets whatever the router is unsure about | Yes |
+| Codex, logged in with ChatGPT | One more destination | Optional |
+| Antigravity (`agy`), logged in with Google | One more destination | Optional |
+| A **local model** in Ollama | Answering on this computer: private text and small text tasks | Optional |
+
+Without a working decision model nothing is routed: apart from private text, requests go to Claude unless you name a destination.
+
 ## Install
 
-You need Windows, Node 22 or later, and the CLIs you want to use, each already logged in: Claude Code, Codex, Antigravity (`agy`). Local work needs Ollama with `gemma4:12b`, and routing needs `nimble`.
+### 1. mognet
 
 ```powershell
 git clone https://github.com/GSilvestri92/mognet
@@ -54,11 +68,55 @@ cd mognet
 npm.cmd link
 ```
 
+`npm.cmd link` makes `mognet` available in every folder; without it, type `node mognet.mjs` from the clone instead. If PowerShell says that running scripts is disabled, type `mognet.cmd`.
+
+### 2. The decision model
+
+The default is [`nimble`](https://ollama.com/library/nimble) (9.5 GB):
+
+```powershell
+ollama pull nimble
+```
+
+To use another one, download it and select it:
+
+```powershell
+mognet model decision <name>
+```
+
+It must be one of Ollama's [decision models](https://ollama.com/search?c=decision): `ollama show <name>` lists `decision` among its capabilities. An ordinary chat model such as `gemma4:12b` does not work. mognet's thresholds were measured with `nimble` only, so another model may route differently: try it with `mognet route "<prompt>"`.
+
+### 3. The local model (optional)
+
+The default is `gemma4:12b` (8 GB):
+
+```powershell
+ollama pull gemma4:12b
+```
+
+Any chat model that fits your GPU can take its place:
+
+```powershell
+mognet model local <name>
+```
+
+If you do not want one:
+
+```powershell
+mognet model local off
+```
+
+Small text tasks then go to Claude, and private text is not sent anywhere on its own.
+
+mognet refuses Ollama's `:cloud` models in both roles, because they run on Ollama's servers.
+
+### 4. Check
+
 ```powershell
 mognet doctor
 ```
 
-`npm.cmd link` makes `mognet` available in every folder; without it, type `node mognet.mjs` from the clone instead. `doctor` checks logins, API keys that would cause billing, and the Ollama context length. If PowerShell says that running scripts is disabled, type `mognet.cmd`.
+It checks the logins, API keys that would cause billing, Ollama, and that both models are installed and can do their job.
 
 ## Commands
 
@@ -73,6 +131,7 @@ mognet doctor
 | `mognet new` | Forgets this folder's conversations |
 | `mognet quota` | Shows the quota left on each subscription. Same as `mognet` alone |
 | `mognet doctor` | Checks the setup |
+| `mognet model [decision <name>\|local <name>\|local off]` | Chooses the Ollama model that [routes requests](#2-the-decision-model), or the one that [answers locally](#3-the-local-model-optional). Alone, shows both |
 | `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards |
 | `mognet on\|off [claude\|codex\|agy]` | Installs or removes the [hook](#hook-for-claude-code-codex-and-antigravity). Without a name, in Claude Code |
 | `mognet status [claude\|codex\|agy]` | Shows where the hook is on. Without a name, all three |

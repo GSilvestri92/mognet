@@ -144,12 +144,12 @@ test('every vendor failing gives three "not readable" lines, codex with its exit
 });
 
 test('on and off reach the Claude Code hook settings unless Codex is named, and status shows both', () => {
-  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: off');
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: off\nAntigravity: off');
   assert.equal(cli(['on']).status, 0);
-  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: on\nCodex: off');
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: on\nCodex: off\nAntigravity: off');
   assert.equal(cli(['on', 'codex']).status, 0);
   assert.equal(cli(['status', 'codex']).stdout.trim(), 'Codex: on');
   assert.equal(cli(['off']).status, 0);
-  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: on');
-  assert.equal(cli(['on', 'agy']).status, 1);
+  assert.equal(cli(['status']).stdout.trim(), 'Claude Code: off\nCodex: on\nAntigravity: off');
+  assert.equal(cli(['on', 'gemini']).status, 1);
 });

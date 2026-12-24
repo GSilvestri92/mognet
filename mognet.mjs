@@ -95,7 +95,7 @@ const commands = {
 async function main([command = 'quota', ...args]) {
   // Own keys only: `constructor` or `toString` are not commands.
   if (!Object.hasOwn(commands, command)) {
-    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex] | kb [off|read|write] | work [on|ask|off]]');
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex|agy] | kb [off|read|write] | work [on|ask|off]]');
     process.exit(2);
   }
   try {

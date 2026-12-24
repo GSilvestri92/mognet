@@ -24,6 +24,7 @@ Keep both entry points at the repository root. `npm link` uses `mognet.mjs`, and
 | `src/agents/quota.mjs` | Vendor CLI quota readers and parsers |
 | `src/agents/codex.mjs`, `src/agents/approve.mjs` | Codex app-server and approval rules and dialog for `work ask` |
 | `src/hooks/delegate.mjs` | Handover, previous exchange, deadlines and failure handling |
+| `src/hooks/context.mjs` | Hints about long conversations and the `new:` handover |
 | `src/hooks/harness.mjs`, `src/hooks/markdown.mjs` | Host-specific transcripts, input events and output rendering |
 | `src/hooks/install.mjs` | Hook registration, status and work settings |
 | `src/config.mjs`, `src/state.mjs` | Constants, settings, atomic JSON writes and per-folder conversations |

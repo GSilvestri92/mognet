@@ -63,7 +63,17 @@ Unknown options are errors; `--` ends the options.
 
 Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
 
-If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. The hook also warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context.
+If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. The hook also warns when Claude quota is under 20%, and about [long conversations](#long-conversations).
+
+### Long conversations
+
+[context.mjs](../src/hooks/context.mjs) shows at most one hint per prompt, to the user only:
+
+- from 120k tokens, when the last answer is more than an hour old: Claude Code's cache has expired, so that prompt pays for the whole context again;
+- from 120k tokens, when the decision model finds with 0.7 that a prompt of at least 40 characters is a different task from the last one. It gets 3 seconds, and without an answer there is no hint;
+- every further 150k tokens.
+
+`new: <task>` works in all three programs. The note is in `~/.mognet/handover.json`, in clear, until it is used or replaced; after an hour it is no longer used. It belongs to one program and one git repository, worktrees included, or to the folder outside git. The prompt that takes it is not routed elsewhere. Prompts that start a command, name another agent or look private leave it for the next new conversation. The first request is included only in Claude Code, for transcripts under 4 MB.
 
 ### In Codex
 
@@ -76,7 +86,7 @@ It works as in Claude Code, with Codex in Claude's place: `codex:` instead of `c
 - Every answer is read-only. `work` does not apply.
 - `claude: <prompt>`, `gemini: <prompt>` (or `agy:`) and `local: <prompt>` ask that model, with the same rules, always read-only.
 - Prompts that name a skill (`$name`) or a plugin are not routed.
-- There is no warning about large contexts.
+- There are no hints about long conversations, because mognet does not read their size. `new:` works.
 - Codex heads the answer with "Blocked by hook", which a hook cannot change: it means that Codex was not called. In the terminal mognet formats the answer and says whose it is; in the editor and the desktop app it stays plain text.
 
 Codex does not tell a hook whether a person is typing. mognet reads it from the first line of the session's transcript: the CLI, the VS Code extension and the desktop app are routed; `codex exec`, subagents and other programs are not. Codex does not promise that format, so if it changes nothing is routed. Whether a prompt is the first comes from mognet's own record of the session, and from the transcript for sessions it has not seen.

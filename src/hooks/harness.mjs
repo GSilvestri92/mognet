@@ -2,8 +2,8 @@
 // Each one: `home`, its own agent, which keeps every prompt that no other destination clearly fits; `label`, its name
 // in messages; `prefix`, what keeps a prompt there, when it is not the name of `home`; `ignore`, prompts never routed; `named`, optional, a prefix that sends a prompt to the agent it names; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
 // model when quota is low; `read(input, session)`, null to do nothing at all, else { attended: a person is typing,
-// answered: this session is no longer at its first prompt, size: tokens of context, and with `named` exchange(): the
-// home agent's last { prompt, answer }, undefined when there is none, null when it cannot be read }; and `write(result, seen)`,
+// answered: this session is no longer at its first prompt, size: tokens of context, at: when the last call ended, if
+// known, and with `named` exchange(): the home agent's last { prompt, answer, goal: the session's first request, if known }, undefined when there is none, null when it cannot be read }; and `write(result, seen)`,
 // the output, where `seen` is what `read` returned. agy runs the hook twice for a prompt, as hook.mjs explains: `step(input)`
 // says which of the two this is, and `write` finds it in `seen`. `group` in `seen`: the part of the home agent's quota that this session uses.
 import { execFileSync } from 'node:child_process';
@@ -33,7 +33,7 @@ function claudeTranscript(path) {
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
     const u = !entry.isSidechain && entry.message?.usage;
-    if (u) return { answered: true, size: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) };
+    if (u) return { answered: true, at: Date.parse(entry.timestamp), size: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) };
   }
   // A long transcript with no usage in its last part is not a new session.
   return { answered: long, size: 0 };
@@ -42,8 +42,10 @@ function claudeTranscript(path) {
 // Claude's last final answer and the request before it. Tool results, subagents and Claude Code's own texts are not requests.
 function claudeExchange(path) {
   let prompt;
+  let goal;
   let last = null;
-  for (const line of ends(path).text.split('\n')) {
+  const { text, long } = ends(path);
+  for (const line of text.split('\n')) {
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
     const { type, isMeta, isSidechain, message } = entry ?? {};
@@ -52,9 +54,10 @@ function claudeExchange(path) {
     if (!Array.isArray(content)) continue;
     const said = content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n').trim();
     if (type === 'user' && said) prompt = said;
+    if (type === 'user' && said && !said.startsWith('<')) goal ??= said; // not a command such as /clear
     if (type === 'assistant' && message.stop_reason === 'end_turn' && said && prompt) last = { prompt, answer: said };
   }
-  return last;
+  return last && { ...last, ...(!long && { goal }) };
 }
 
 const claude = {

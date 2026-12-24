@@ -49,7 +49,7 @@ function send(prompt, env = {}, input) {
 const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
 
 beforeEach(() => {
-  for (const file of [log, transcript, join(state, 'hook.json'), join(state, 'config.json')]) rmSync(file, { force: true });
+  for (const file of [log, transcript, join(state, 'hook.json'), join(state, 'config.json'), join(state, 'handover.json')]) rmSync(file, { force: true });
   rmSync(join(home, '.git'), { recursive: true, force: true });
   quota(90);
 });
@@ -130,6 +130,9 @@ function talk(question, answer) {
     user([{ type: 'tool_result', content: 'tool output' }]), claude('subagent says', 'end_turn', { isSidechain: true }), claude(answer, 'end_turn')].map((l) => JSON.stringify(l) + '\n').join(''));
 }
 
+// The same transcript, with this much context in its last call.
+const answeredAlso = (tokens) => writeFileSync(transcript, `${readFileSync(transcript, 'utf8')}${JSON.stringify({ message: { usage: { input_tokens: tokens } } })}\n`);
+
 test('"codex:" sends the prompt to Codex, also from an open Claude session, and follow-ups stay there', () => {
   talk('is v26 the LTS?', 'yes, v26');
   const out = send('Codex: what is wrong here?', { FAKE_CHOICE: 'claude', FAKE_LEVEL: 'hard' });
@@ -209,6 +212,90 @@ test('a large context is reported once every 150000 tokens, without counting sub
   assert.match(send('hi').systemMessage, /300k tokens/);
   answered(900000, { isSidechain: true });
   assert.equal(send('hi', { FAKE_CHOICE: 'claude' }), null);
+});
+
+const LONG_PROMPT = 'now translate the whole documentation into English';
+test('a likely new task is reported in a large conversation only, and never for a short follow-up', () => {
+  const sized = (tokens) => { talk('fix the login', 'done'); answeredAlso(tokens); };
+  sized(120000);
+  assert.match(send(LONG_PROMPT, { FAKE_FRESH: '0.7' }).systemMessage, /looks like a new task.*120k tokens.*"new: <task>"/);
+  assert.equal(send(LONG_PROMPT, { FAKE_FRESH: '0.69' }), null);
+  assert.equal(send('ok, go on', { FAKE_FRESH: '0.9' }), null);
+  assert.equal(send(LONG_PROMPT, { FAKE_CHOICE: '' }), null);
+  sized(119999);
+  assert.equal(send(LONG_PROMPT, { FAKE_FRESH: '0.9' }), null);
+});
+
+test('a large conversation resumed after an hour is reported', () => {
+  const ago = (minutes) => ({ timestamp: new Date(Date.now() - minutes * 60000).toISOString() });
+  answered(130000, ago(59));
+  assert.equal(send('go on'), null);
+  answered(130000, ago(125));
+  assert.match(send('go on').systemMessage, /After 2h of pause, the 130k tokens/);
+  assert.equal(send('<task-notification>done</task-notification>'), null);
+  answered(90000, ago(125));
+  assert.equal(send('go on'), null);
+});
+
+const next = (prompt, env, id = 's2', cwd = home) => {
+  rmSync(transcript, { force: true });
+  return send(prompt, env, JSON.stringify({ session_id: id, transcript_path: transcript, cwd, prompt }));
+};
+test('"new:" stops the prompt and hands the essentials to the next conversation, once', () => {
+  talk('is v26 the LTS?', 'yes, v26');
+  const saved = send('New: upgrade the CI');
+  assert.equal(saved.decision, 'block');
+  assert.match(saved.reason, /handover saved.*Claude was not called.*\/clear/);
+  const out = next('go');
+  assert.equal(out.decision, undefined);
+  assert.match(out.systemMessage, /handover from your earlier conversation was added/);
+  assert.match(out.hookSpecificOutput.additionalContext, /First request:\nold question[\s\S]*is v26 the LTS\?[\s\S]*yes, v26[\s\S]*do now:\nupgrade the CI$/);
+  assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /tool output|subagent|caveat/);
+  assert.equal(next('go', { FAKE_CHOICE: 'claude' }, 's3'), null);
+  assert.equal(calls().length, 0);
+});
+
+test('a handover leaves private text out, and a private task is not saved', () => {
+  assert.match(send('new: use password=hunter2').reason, /^Not saved/);
+  assert.equal(existsSync(join(state, 'handover.json')), false);
+  talk('my password=hunter2, is it strong?', 'no');
+  assert.match(send('new: go on').reason, /Private text was left out/);
+  assert.doesNotMatch(readFileSync(join(state, 'handover.json'), 'utf8'), /hunter2/);
+  send('local: password=hunter2 is it strong?');
+  send('new:');
+  assert.doesNotMatch(readFileSync(join(state, 'handover.json'), 'utf8'), /hunter2|local answer/);
+});
+
+test('a handover waits for a prompt of the same agent and project, and expires', () => {
+  send('new: upgrade the CI');
+  const other = join(home, 'other');
+  mkdirSync(other, { recursive: true });
+  assert.equal(next('go', { FAKE_CHOICE: 'claude' }, 's2', other), null);
+  assert.match(next('codex: review this', {}, 's3').reason, /^codex says/);
+  assert.doesNotMatch(calls()[0].prompt, /upgrade the CI/);
+  assert.match(next('password=hunter2 is it strong?', {}, 's4').reason, /^local answer/);
+  const file = join(state, 'handover.json');
+  const saved = readFileSync(file, 'utf8');
+  assert.match(next('claude: go', {}, 's5').hookSpecificOutput.additionalContext, /upgrade the CI/);
+  writeFileSync(file, saved.replace(/"at":\d+/, `"at":${Date.now() - 3600001}`));
+  assert.equal(next('go', { FAKE_CHOICE: 'claude' }, 's6'), null);
+});
+
+test('worktrees of a repository share the handover, which names the changed files', () => {
+  const repo = join(home, 'repo');
+  const tree = join(home, 'tree');
+  mkdirSync(repo);
+  const run = (...args) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args], { cwd: repo, stdio: 'ignore' });
+  run('init', '-q');
+  run('commit', '-q', '--allow-empty', '-m', 'first');
+  run('worktree', 'add', '-q', tree);
+  writeFileSync(join(repo, 'calc.js'), '');
+  next('new: finish it', { PATH }, 's1', repo);
+  assert.match(next('go', { PATH }, 's2', tree).hookSpecificOutput.additionalContext, /\?\? calc\.js/);
+});
+
+test('scripts are not stopped by "new:"', () => {
+  assert.equal(send('new: hello', { CLAUDE_CODE_SESSION_ATTENDED: '0' }), null);
 });
 
 test('malformed input and damaged state files are silent', () => {

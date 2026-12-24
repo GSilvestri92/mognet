@@ -214,9 +214,20 @@ With the hook on, the first prompt of each new session is routed before Claude, 
 - In Antigravity it works in the terminal (`agy`), not in the desktop app or the IDE.
 - Start a prompt with `claude:` in Claude Code, `codex:` in Codex, or `gemini:` in `agy`, to keep it there.
 - To choose who answers, at any point, start a prompt with the name of another one: `claude:`, `codex:`, `gemini:` (or `agy:`) or `local:`. That model also gets the last question and answer, and follow-ups go there too.
+- To move to a new conversation with only the essentials, type `new: <task>`: [it costs no model call](#start-over-with-the-essentials).
 - A prompt that stays where you typed it is answered by the model of that session: the hook cannot change it.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
 - `mognet off claude`, `mognet off codex` or `mognet off agy` removes the hook. `$env:MOGNET_HOOK = "off"` (`export MOGNET_HOOK=off` on macOS and Linux) disables it in one shell.
+
+### Start over with the essentials
+
+Every step of a conversation reads all of it again, so a long one uses more quota for the same work. The hook tells you when a conversation of 120,000 tokens or more seems to move to a new task or resumes after an hour. It only informs you: the prompt goes on.
+
+1. Type `new: <task>`. The prompt is stopped, and mognet saves the first and the last request, the last answer, the git status and the task. No model is called.
+2. Type `/clear` in Claude Code, or open a new conversation in the same project, within an hour.
+3. Write anything, even `go`: the first prompt takes the note along, once.
+
+Private text is left out of the note, and only the program you typed in gets it. Opening a new conversation has a cost too: under about 120,000 tokens it rarely pays off ([measurements](docs/measurements.md#context)).
 
 ### Watch delegated work
 

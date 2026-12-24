@@ -211,3 +211,16 @@ test('a person is typing only in agy\'s own terminal', () => {
   for (const line of [TYPED, 'agy', '/home/x/.local/bin/agy --model m', 'C:\\x\\agy.exe -i "review -p this"', 'agy.exe -c', 'agy.exe --add-dir C:\\x --prompt-interactive hi']) assert.equal(typedInAgy(line), true, line);
   for (const line of ['', 'node x.mjs', 'agy.exe -p hi', 'agy.exe --model m --print=hi', 'agy.exe --prompt hi', 'agy.exe acp', 'agy.exe server run', 'agy.exe --hub', 'agy.exe --input-format stream-json', '"C:\\x\\language_server.exe" --agy']) assert.equal(typedInAgy(line), false, line);
 });
+
+test('"new:" is refused before it enters the conversation, and the next one gets the handover', () => {
+  written(asked('is v26 the LTS?'), said('yes, v26'));
+  const saved = submit('new: upgrade the CI');
+  assert.equal(saved.decision, 'deny');
+  assert.match(saved.reason, /handover saved/);
+  rmSync(logs, { recursive: true });
+  const other = { session_id: 's2', conversationId: 's2' };
+  assert.equal(run({ hook_event_name: 'UserPromptSubmit', cwd: home, prompt: 'go', ...other }), null);
+  const { injectSteps } = invoke({}, other);
+  assert.match(injectSteps.at(-1).systemMessage.systemMessage, /yes, v26[\s\S]*upgrade the CI$/);
+  assert.equal(calls().length, 0);
+});

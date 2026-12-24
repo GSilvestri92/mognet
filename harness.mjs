@@ -1,10 +1,11 @@
 // What differs between the programs whose prompts mognet's hook receives. hook.mjs holds everything they share.
 // Each one: `home`, its own agent, which keeps every prompt that no other destination clearly fits; `label`, its name
-// in messages; `ignore`, prompts never routed; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
+// in messages; `ignore`, prompts never routed; `named`, optional, a prefix that sends a prompt to the agent it names; `work`, whether `mognet work on` applies; `quotaHint`, a note to the
 // model when quota is low; `read(input, session)`, null to do nothing at all, else { attended: a person is typing,
-// answered: this session is no longer at its first prompt, size: tokens of context }; and `write(result, seen)`,
+// answered: this session is no longer at its first prompt, size: tokens of context, and with `named` exchange(): the
+// home agent's last { prompt, answer }, undefined when there is none, null when it cannot be read }; and `write(result, seen)`,
 // the output, where `seen` is what `read` returned.
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import { toAnsi } from './markdown.mjs';
 
 const print = (value) => writeSync(1, JSON.stringify(value) + '\n');
@@ -54,22 +55,56 @@ const claude = {
   write,
 };
 
-const LONG = 4000000; // bytes: a transcript this long is not a new session
+const LONG = 4000000; // bytes read from the end of a transcript; a longer one is not a new session
+
+// The end of the file, and its first line.
+function ends(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    const part = (from, length) => {
+      const buffer = Buffer.alloc(length);
+      return buffer.toString('utf8', 0, readSync(fd, buffer, 0, length, from));
+    };
+    const head = part(0, Math.min(size, 1000000));
+    return { first: head.slice(0, head.indexOf('\n') + 1), text: part(Math.max(0, size - LONG), Math.min(size, LONG)), long: size > LONG };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Codex's last final answer and the request before it. Codex also records its own texts as the user's: they start
+// with a tag or with the title of AGENTS.md.
+function codexExchange(text) {
+  let prompt;
+  let last = null;
+  for (const line of text.split('\n')) {
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const { type, role, phase, content } = entry?.payload ?? {};
+    if (entry?.type !== 'response_item' || type !== 'message' || !Array.isArray(content)) continue;
+    const said = content.map((c) => (typeof c?.text === 'string' ? c.text : '')).join('\n').trim();
+    if (role === 'user' && said && !/^(?:<|# AGENTS\.md)/.test(said)) prompt = said;
+    if (role === 'assistant' && phase === 'final_answer' && said && prompt) last = { prompt, answer: said };
+  }
+  return last;
+}
 
 // The hook's input does not say who is typing. The first line of the transcript does: `source` is "exec" for
 // `codex exec`, and `originator` names the program, because scripts on the app server have the same `source` as the
 // editors. Codex does not promise this format, so whatever is missing or unknown means that nobody is typing.
 function codexTranscript(path) {
   const nobody = { attended: false, answered: true };
-  if (!path || !existsSync(path) || statSync(path).size > LONG) return nobody;
-  const text = readFileSync(path, 'utf8');
+  if (!path || !existsSync(path) ) return nobody;
+  const { first: line, text, long } = ends(path);
   let first;
-  try { first = JSON.parse(text.slice(0, text.indexOf('\n') + 1)); } catch { return nobody; }
+  try { first = JSON.parse(line); } catch { return nobody; }
   const { source, originator } = first?.type === 'session_meta' && first.payload ? first.payload : {};
   return {
     terminal: /^codex(?:-tui|_cli_rs)$/.test(originator),
     attended: ['cli', 'vscode'].includes(source) && /^(?:codex-tui|codex_cli_rs|codex_vscode|Codex .+)$/.test(originator),
-    answered: text.includes('"role":"assistant"'),
+    answered: long || text.includes('"role":"assistant"'),
+    exchange: () => (long || text.includes('"role":"assistant"') ? codexExchange(text) : undefined),
   };
 }
 
@@ -92,13 +127,15 @@ const codex = {
   label: 'Codex',
   // As above, and prompts that name a Codex skill ($name) or plugin.
   ignore: /^[/!#<]|\[Image\b|(?:^|[\s[])\$[a-z]|\]\(plugin:/,
+  // The space tells it from an address such as local:8080.
+  named: /^(claude|gemini|agy|local):\s+(?=\S)/i,
   work: false,
   read(input, session) {
     if (input.agent_id) return null; // a subagent, with its parent's session id
-    const { attended, answered, terminal } = codexTranscript(input.transcript_path);
+    const { attended, answered, terminal, exchange } = codexTranscript(input.transcript_path);
     // `own` is mognet's own record that Codex got a prompt of this session. The transcript covers the sessions
     // that mognet has not seen, or has forgotten.
-    return attended ? { attended, answered: Boolean(session.own) || answered, size: 0, terminal } : null;
+    return attended ? { attended, answered: Boolean(session.own) || answered, size: 0, terminal, exchange } : null;
   },
   write: codexWrite,
 };

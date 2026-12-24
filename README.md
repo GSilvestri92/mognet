@@ -128,6 +128,7 @@ With the hook on, the first prompt of each new session is routed before Claude, 
 
 - Codex skips the hook until you approve it: type `/hooks` in Codex and trust it.
 - Start a prompt with `claude:` in Claude Code, or `codex:` in Codex, to keep it there.
+- In Codex, start a prompt with `claude:`, `gemini:` or `local:` to ask that model at any point. It also gets the last question and answer.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
 - `mognet off`, or `mognet off codex`, removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
 

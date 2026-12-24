@@ -59,6 +59,7 @@ It works as in Claude Code, with Codex in Claude's place: `codex:` instead of `c
 - What the router is unsure about, and work in the project, stays with Codex whatever its quota.
 - Claude answers when Codex has less than 20% left and the request is a review or an analysis, or in Gemini's place when Gemini is short or Claude's quota is about to expire.
 - Every answer is read-only. `work` does not apply.
+- `claude: <prompt>`, `gemini: <prompt>` (or `agy:`) and `local: <prompt>` ask that model at any point, read-only. It gets the last request and answer, from Codex or from the model that was answering, and nothing else of the conversation; follow-ups go there until `codex:`. Claude and Gemini get nothing if the prompt or that exchange looks private, and mognet says so. It says so also when it cannot read Codex's last answer, and when the named model fails: another one never answers in its place.
 - Prompts that name a skill (`$name`) or a plugin are not routed.
 - There is no warning about large contexts.
 - Codex heads the answer with "Blocked by hook", which a hook cannot change: it means that Codex was not called. In the terminal mognet formats the answer and says whose it is; in the editor and the desktop app it stays plain text.

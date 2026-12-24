@@ -171,6 +171,66 @@ test('only people in the CLI, the editor or the desktop app are routed', () => {
   assert.equal(calls().length, before);
 });
 
+const said = (role, text, phase) => ({ type: 'response_item', payload: { type: 'message', role, ...(phase && { phase }), content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] } });
+const talk = (question, answer) => [said('user', '# AGENTS.md instructions for x'), said('user', question), said('assistant', 'let me look', 'commentary'), said('assistant', answer, 'final_answer')];
+
+test('naming a model sends it the prompt with Codex\'s last exchange, even in the middle of a session', () => {
+  written(TUI, ...talk('old question', 'old answer'), ...talk('is v26 the LTS?', 'yes, v26'), said('user', '<environment_context>x</environment_context>'));
+  const out = send('Claude: do you agree?');
+  assert.match(out.systemMessage, /Claude answered/);
+  assert.match(out.reason, /you named it/);
+  const [{ command, prompt, args }] = calls();
+  assert.equal(command, 'claude');
+  assert.match(args, /--permission-mode default/);
+  assert.match(prompt, /talking to Codex\. Last request:\nis v26 the LTS\?\n\n.*:\nyes, v26\n\nThe request now:\ndo you agree\?$/);
+  assert.doesNotMatch(prompt, /old|let me look|AGENTS|environment/);
+  send('claude: sure?');
+  assert.match(calls()[1].args, /--resume c1/);
+  assert.equal(calls()[1].prompt, 'sure?');
+  send('gemini: and you?');
+  assert.match(calls()[2].args, /talking to claude through mognet[\s\S]*sure\?[\s\S]*claude says perché[\s\S]*and you\?/);
+  assert.match(send('codex: go on').hookSpecificOutput.additionalContext, /agy says so/);
+});
+
+test('a named model is asked on the first prompt too, read-only, without the router', () => {
+  send('claude: fix the bug in calc.js', { FAKE_CHOICE: 'codex' });
+  assert.equal(calls()[0].prompt, 'fix the bug in calc.js');
+  assert.doesNotMatch(calls()[0].args, /Edit|acceptEdits/);
+  forget();
+  assert.equal(send('local:8080 does not answer', { FAKE_CHOICE: 'codex' }), null);
+  assert.match(send('claude: [Image #1] what is it?').reason, /cannot pass images/);
+  assert.equal(calls().length, 1);
+});
+
+test('a private prompt or exchange goes to a named local model but not to a cloud one', () => {
+  written(TUI, ...talk('my password=hunter2, is it strong?', 'no'));
+  assert.match(send('claude: do you agree?').reason, /^Not sent: the last exchange looks private.*"local:"/);
+  assert.match(send('local: do you agree?').systemMessage, /local answer/);
+  assert.match(send('gemini: do you agree?').reason, /^Not sent: the last exchange/);
+  assert.match(send('codex: go on').systemMessage, /not passed to Codex/);
+  forget();
+  written(TUI, ...talk('hi', 'hello'));
+  assert.match(send('claude: my password=hunter2').reason, /^Not sent: this looks private/);
+  assert.equal(calls().length, 0);
+});
+
+test('when the exchange cannot be read or the named model fails, nobody else answers', () => {
+  written(TUI, ANSWER);
+  assert.match(send('claude: do you agree?').reason, /could not read Codex's last answer/);
+  assert.equal(calls().length, 0);
+  written(TUI, ...talk('hi', 'hello'));
+  const out = send('claude: do you agree?', { FAKE_FAIL: '1' });
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /^claude failed: claude broke[\s\S]*Codex was not asked/);
+});
+
+test('a long session is not new, but a model can still be named in it', () => {
+  written(TUI, { type: 'x', payload: 'y'.repeat(4100000) }, ...talk('is v26 the LTS?', 'yes, v26'));
+  assert.equal(send('search the web'), null);
+  assert.match(send('claude: do you agree?').systemMessage, /Claude answered/);
+  assert.match(calls()[0].prompt, /yes, v26/);
+});
+
 test('outside the terminal the answer is plain text in the reason', () => {
   written({ source: 'vscode', originator: 'codex_vscode' });
   const out = send('search the web');

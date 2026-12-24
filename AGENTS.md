@@ -1,5 +1,5 @@
 # AGENTS.md
-mognet is a Windows Node (>=22, ESM, no dependencies) CLI that routes prompts to Claude Code, Codex, Antigravity (`agy`) and a local Ollama model.
+mognet is a Node (>=22, ESM, no dependencies) CLI for Windows, macOS and Linux. It routes prompts to Claude Code, Codex, Antigravity (`agy`), any one of which is enough, and a local Ollama model.
 
 Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md](docs/measurements.md).
 
@@ -19,7 +19,8 @@ Keep both entry points at the repository root. `npm link` uses `mognet.mjs`, and
 | `src/routing/availability.mjs` | Quota cache, lowest balance and weekly resets from the same reading |
 | `src/routing/route.mjs` | Model selection, fallbacks and work handover |
 | `src/agents/agents.mjs` | Vendor adapters and local attachments |
-| `src/agents/process.mjs` | JSON stream decoding, process execution and termination |
+| `src/agents/installed.mjs` | Which agents are installed and which is the default destination |
+| `src/agents/process.mjs` | JSON stream decoding, process list, execution and termination |
 | `src/agents/quota.mjs` | Vendor CLI quota readers and parsers |
 | `src/agents/codex.mjs`, `src/agents/approve.mjs` | Codex app-server and approval rules and dialog for `work ask` |
 | `src/hooks/delegate.mjs` | Handover, previous exchange, deadlines and failure handling |

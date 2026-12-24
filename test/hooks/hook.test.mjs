@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { quotas } from '../../fixtures/quotas.mjs';
-import { temporaryHome } from '../../fixtures/home.mjs';
+import { fakeProgram, installAgents, temporaryHome } from '../../fixtures/home.mjs';
 
 const home = temporaryHome('hook');
 const hook = fileURLToPath(new URL('../../hook.mjs', import.meta.url));
@@ -27,7 +27,9 @@ if (process.env.FAKE_STOP) { console.log('{"type":"thread.started","thread_id":"
 if (process.env.FAKE_FAIL) { console.error('codex broke'); process.exit(3); }
 console.log('{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says perché"}}');
 `);
-writeFileSync(join(home, 'codex.cmd'), `@"${process.execPath}" "%~dp0codex.mjs" %*\r\n`);
+fakeProgram(home, 'codex', join(home, 'codex.mjs'));
+const system = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/bin';
+const BARE = [home, installAgents('claude', 'agy'), system].join(delimiter);
 writeFileSync(stub, `
 import '${new URL('../../fixtures/ollama.mjs', import.meta.url).href}';
 `);
@@ -39,7 +41,7 @@ function send(prompt, env = {}, input) {
   const result = spawnSync(process.execPath, ['--import', pathToFileURL(stub).href, hook], {
     encoding: 'utf8',
     input: input ?? JSON.stringify({ session_id: 's1', transcript_path: transcript, cwd: home, prompt }),
-    env: { ...base, HOME: home, USERPROFILE: home, PATH: `${home};${process.env.SystemRoot}\\System32`, CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SESSION_ATTENDED: '1', FAKE_CHOICE: 'codex', ...env },
+    env: { ...base, HOME: home, USERPROFILE: home, PATH: BARE, CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SESSION_ATTENDED: '1', FAKE_CHOICE: 'codex', ...env },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout ? JSON.parse(result.stdout) : null;
@@ -226,7 +228,7 @@ test('only the last 50 sessions are remembered', () => {
 
 // Consent to work, a git repository, and git itself in the PATH of the hook.
 const git = process.platform === 'win32' ? join(execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/)[0], '..') : '/usr/bin';
-const PATH = `${home};${process.env.SystemRoot}\\System32;${git}`;
+const PATH = [BARE, git].join(delimiter);
 function allowWork() {
   writeFileSync(join(state, 'config.json'), '{"work":"on"}');
   execFileSync('git', ['init', '-q', home]);

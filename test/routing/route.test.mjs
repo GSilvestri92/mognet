@@ -110,7 +110,7 @@ test('expiring quota never moves rules, doubts, file changes, or a prompt for Cl
   answers = decision('claude', 0.9);
   assert.equal((await route('fix the bug in a.js')).to, 'claude');
   assert.equal((await route('x', { write: true })).to, 'claude');
-  assert.equal((await route('x', { cached: true })).to, 'claude');
+  assert.equal((await route('x', { cached: true, home: 'claude' })).to, 'claude');
   assert.equal((await route('x')).to, 'agy');
 });
 

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { processes } from '../agents/process.mjs';
 import { toAnsi } from './markdown.mjs';
 
 const print = (value) => writeSync(1, JSON.stringify(value) + '\n');
@@ -196,7 +197,15 @@ export function typedInAgy(commandLine) {
     && !/^[^-]/.test(args[0] ?? '-') // a subcommand such as `acp` or `server`
     && !args.some((a) => /^--?(?:p|print|prompt|input-format|output-format|hub|remote-agent)(?:=|$)/.test(a));
 }
+const isAgy = (line) => /^(?:"[^"]*[\\/]|\S*[\\/])?agy(?:\.exe)?"?(?:\s|$)/i.test(line);
 function agyCommandLine() {
+  if (process.platform !== 'win32') {
+    try {
+      const all = new Map(processes().map((p) => [p.pid, p]));
+      for (let p = all.get(process.ppid), i = 0; p && i < 4; p = all.get(p.parent), i++) if (isAgy(p.line)) return p.line;
+    } catch { /* nobody, as below */ }
+    return '';
+  }
   const look = `$id = ${process.ppid}; foreach ($i in 1..4) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"; if (-not $p) { break }; if ($p.Name -eq 'agy.exe') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $p.CommandLine; break }; $id = $p.ParentProcessId }`;
   try {
     return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', look], { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();

@@ -29,7 +29,8 @@ import { PassThrough } from 'node:stream';
 if (process.env.FAKE_LATE) process.uptime = () => 24.8;
 childProcess.execFileSync = () => {
   if (process.env.FAKE_LINE === 'fails') throw new Error('no powershell');
-  return process.env.FAKE_LINE;
+  // Elsewhere the list of processes, where agy started the hook through a shell.
+  return process.platform === 'win32' ? process.env.FAKE_LINE : \`\${process.ppid} 77 sh -c node hook.mjs agy\\n77 1 \${process.env.FAKE_LINE}\\n\`;
 };
 childProcess.spawn = (command, args) => {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), unref() {}, kill() {} });
@@ -207,6 +208,6 @@ test('programs are left alone: agy -p, its server, and mognet\'s own calls', () 
 });
 
 test('a person is typing only in agy\'s own terminal', () => {
-  for (const line of [TYPED, 'agy', 'C:\\x\\agy.exe -i "review -p this"', 'agy.exe -c', 'agy.exe --add-dir C:\\x --prompt-interactive hi']) assert.equal(typedInAgy(line), true, line);
+  for (const line of [TYPED, 'agy', '/home/x/.local/bin/agy --model m', 'C:\\x\\agy.exe -i "review -p this"', 'agy.exe -c', 'agy.exe --add-dir C:\\x --prompt-interactive hi']) assert.equal(typedInAgy(line), true, line);
   for (const line of ['', 'node x.mjs', 'agy.exe -p hi', 'agy.exe --model m --print=hi', 'agy.exe --prompt hi', 'agy.exe acp', 'agy.exe server run', 'agy.exe --hub', 'agy.exe --input-format stream-json', '"C:\\x\\language_server.exe" --agy']) assert.equal(typedInAgy(line), false, line);
 });

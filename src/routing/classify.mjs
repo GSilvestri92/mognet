@@ -1,10 +1,12 @@
+import { defaultAgent, installed, NONE } from '../agents/installed.mjs';
 import { LEVELS, OLLAMA } from '../config.mjs';
 import { kbTools } from '../kb.mjs';
 import { assertLocal, modelFor } from '../models.mjs';
 
-const SURE = 0.6; // below this confidence the prompt stays with Claude
+const SURE = 0.6; // below this confidence the prompt stays with the default agent
 
 const criteria = {
+  // The work of the default agent, whichever it is: the name is the one the thresholds were measured with.
   claude: 'Changes files, runs commands or uses git in the current project, or continues the ongoing conversation',
   codex: 'Code review, bug hunt, root-cause analysis or a second implementation of code',
   gemini: 'Web research, latest news, comparing products or reading very long public material',
@@ -34,7 +36,7 @@ const PRIVATE = [
 export const isPrivate = (text) => PRIVATE.some((pattern) => pattern.test(text));
 // A request that names two other agents asks to coordinate them: that is the job of the agent the user is typing to.
 const COORDINATE = /(?=.*\bcodex\b)(?=.*\b(?:gemini|agy)\b)/is;
-// The same, typed to Codex or to Gemini.
+// The same, when that agent is Codex or Gemini.
 const COORDINATE_HOME = { codex: /(?=.*\bclaude\b)(?=.*\b(?:gemini|agy)\b)/is, agy: /(?=.*\bclaude\b)(?=.*\bcodex\b)/is };
 const SURE_LOCAL = 0.8; // the local model is weak and sees no files: ask more before trusting it with a task
 
@@ -60,11 +62,16 @@ export async function classifyLevel(prompt, { timeout } = {}) {
   }
 }
 
-// `sure`: the confidence needed to leave Claude. `clear` in the result: the model decided, with that confidence.
-// `home`: the agent the user is typing to, which keeps what the model is unsure about. The criterion `claude` describes
-// work in the project, so for another home it means that one, and `stays` that quota must not move the prompt either.
-export async function classify(prompt, { sure = SURE, timeout, home = 'claude' } = {}) {
-  const keep = (level, reason) => ({ to: home, level, reason, ...(home !== 'claude' && { stays: true }) });
+// `sure`: the confidence needed to leave the default agent. `clear` in the result: the model decided, with that confidence.
+// `typedIn`: in the hook, the agent the user is typing to. That one, or else the default agent, is the home: it keeps
+// what the model is unsure about, and what goes to an agent that is not installed. The criterion `claude` describes work
+// in the project, so it means the home. `stays`: typed to Codex or Gemini, so quota must not move the prompt either.
+export async function classify(prompt, { sure = SURE, timeout, home: typedIn } = {}) {
+  const home = typedIn ?? defaultAgent();
+  const keep = (level, reason, clear) => {
+    if (!home) throw new Error(NONE);
+    return { to: home, level, reason, ...(clear && { clear }), ...(typedIn && typedIn !== 'claude' && { stays: true }) };
+  };
   if (isPrivate(prompt)) return { to: 'local', level: 'normal', reason: 'rule: private words' };
   if (COORDINATE.test(prompt) || COORDINATE_HOME[home]?.test(prompt)) return keep('normal', 'rule: coordinates other agents');
   try {
@@ -84,7 +91,8 @@ export async function classify(prompt, { sure = SURE, timeout, home = 'claude' }
     const threshold = choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure;
     if (choice !== 'claude' && confidence < threshold) return keep(level, `unsure (${choice} ${confidence.toFixed(2)})`);
     const reason = `${modelFor('decision')} ${confidence.toFixed(2)}`;
-    if (choice === 'claude' && home !== 'claude') return keep(level, reason);
+    if (choice === 'claude') return keep(level, reason, true);
+    if (choice !== 'local' && choice !== home && !installed(choice)) return keep(level, `${choice} is not installed`);
     return { to: choice, level, clear: true, reason };
   } catch (e) {
     return keep('normal', `no decision: ${e.message}`);

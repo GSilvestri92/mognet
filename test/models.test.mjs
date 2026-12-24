@@ -62,7 +62,7 @@ test('a model that is missing, cannot do the job or runs elsewhere is refused, a
     await assert.rejects(model(role, name), why, `${role} ${name}`);
   }
   down = true;
-  await assert.rejects(model('local', 'small'), /start the Ollama app/);
+  await assert.rejects(model('local', 'small'), /start Ollama/);
   assert.deepEqual(readJson(settings), { work: 'on' });
 });
 

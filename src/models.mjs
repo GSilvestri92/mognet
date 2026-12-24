@@ -27,7 +27,7 @@ export async function problem(role, name) {
     assertLocal(name);
     res = await fetch(`${OLLAMA}/api/show`, { method: 'POST', body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(10000) });
   } catch (e) {
-    return isCloud(name) ? e.message : 'Ollama does not answer: start the Ollama app';
+    return isCloud(name) ? e.message : 'Ollama does not answer: start Ollama';
   }
   if (res.status === 404) return `${name} is not installed: ollama pull ${name}`;
   const model = await res.json().catch(() => ({}));

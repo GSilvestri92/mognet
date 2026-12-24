@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:f
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { onPath } from '../agents/installed.mjs';
 import { readJson, settings, updateSettings, writeJson } from '../config.mjs';
 
 const script = fileURLToPath(new URL('../../hook.mjs', import.meta.url)).replaceAll('\\', '/');
@@ -153,6 +154,7 @@ const WORK = {
 export function work(mode) {
   if (mode !== undefined) {
     if (!Object.hasOwn(WORK, mode)) throw new Error('usage: node mognet.mjs work [on|ask|off]');
+    if (mode === 'ask' && !['win32', 'darwin'].includes(process.platform) && !onPath('zenity')) throw new Error('nothing changed. The window that asks you needs zenity: install it first');
     // An older hook has a shorter timeout, after which Claude would start while the other agent is still writing.
     if (mode !== 'off' && isOn(read(places.claude.file)?.hooks?.UserPromptSubmit ?? [])) hook('on');
     updateSettings({ work: mode });

@@ -4,10 +4,10 @@ Details behind the [README](../README.md).
 
 ## Routing a first prompt
 
-1. **Fixed rules.** Private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local. On follow-ups, or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. A request naming both Codex and Gemini goes to Claude. In the hook, one naming two other agents stays where it was typed.
-2. **A local decision model** chooses: `nimble`, unless you selected another with `mognet model decision`. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
+1. **Fixed rules.** Private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local. On follow-ups, or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. A request naming both Codex and Gemini goes to the default destination. In the hook, one naming two other agents stays where it was typed.
+2. **A local decision model** chooses: `nimble`, unless you selected another with `mognet model decision`. It leaves the default destination only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project. Work in the project, and requests for an agent that is not installed, go to the default destination: the first installed of Claude, Codex and `agy`, or the one chosen with `mognet default`.
 3. **Difficulty.** The decision model also says whether the request is simple, normal or hard, and that chooses the model (`MODELS` in [src/config.mjs](../src/config.mjs)). With confidence under 0.6 it counts as normal. It applies to `--to`, to models named in the hook and to fallbacks as well; an open conversation keeps its model.
-4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude in `agy` (see [RULES.md](../RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
+4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude in `agy` (see [RULES.md](../RULES.md)), and Gemini does when nothing else has quota. If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
 5. **Quota about to expire is used first.** When another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when the decision model was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from the program it was typed in for this reason.
 
 Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. It may search the web and open pages without asking, because nobody could answer the request.
@@ -52,7 +52,7 @@ Unknown options are errors; `--` ends the options.
 
 ### In Claude Code
 
-`mognet on` adds a `UserPromptSubmit` hook to Claude Code's settings and leaves the other settings alone. It moves a session's first prompt only if the router is sure (0.8). The other model's answer is shown as the hook's block message, and follow-ups in that session go to the same model.
+`mognet on claude` adds a `UserPromptSubmit` hook to Claude Code's settings and leaves the other settings alone. It moves a session's first prompt only if the router is sure (0.8). The other model's answer is shown as the hook's block message, and follow-ups in that session go to the same model.
 
 `claude: <prompt>` sends a prompt to Claude, which gets the last exchange as context and keeps the session. `codex: <prompt>`, `gemini: <prompt>` (or `agy:`) and `local: <prompt>` ask that model at any point of a session:
 
@@ -115,7 +115,7 @@ A turn can last 30 minutes. Run `mognet watch` in another terminal in the same f
 
 With `mognet work ask` the work goes through `codex app-server`, which stops and waits for an answer; `codex exec` cannot. OpenAI marks it as experimental. Codex runs with the `untrusted` policy, which asks for every command, and mognet decides which requests reach you.
 
-- **Not asked:** edits to files inside the folder, and a single plain read of it (`Get-Content`, `Get-ChildItem`, `Select-String`, `rg`, `git status`, `git diff`, `git log`). Pipes, variables and paths outside the folder make it a question.
+- **Not asked:** edits to files inside the folder, and a single plain read of it (`Get-Content`, `Get-ChildItem`, `Select-String`, `rg`, `git status`, `git diff`, `git log`; on macOS and Linux `cat`, `ls`, `pwd`, `head`, `tail`, `wc`, `grep`, `rg` and the same git commands). Pipes, variables and paths outside the folder make it a question.
 - **Never remembered:** commands that mention push, merge, publish, deploy, release or `gh`. This goes by words, so a script that publishes under another name can be remembered.
 - **Refused without asking:** requests from MCP servers, and any other kind of request.
 - Rules you saved in Codex itself (`~/.codex/rules`) still apply, and can allow commands without a question. mognet adds none.
@@ -127,4 +127,4 @@ The setting is saved in `~/.mognet/config.json` and applies to `ask`, `chat` and
 
 ## The `mognet` command
 
-`npm.cmd link` points to the clone, so changes apply at once. If PowerShell refuses to run scripts, type `mognet.cmd`, or delete `mognet.ps1` from the folder that `npm.cmd prefix -g` prints. `npm.cmd rm -g mognet` removes the command.
+`npm link` points to the clone, so changes apply at once. If PowerShell refuses to run scripts, type `mognet.cmd`, or delete `mognet.ps1` from the folder that `npm.cmd prefix -g` prints. `npm rm -g mognet` removes the command.

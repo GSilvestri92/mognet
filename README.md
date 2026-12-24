@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/GSilvestri92/mognet/actions/workflows/test.yml"><img src="https://github.com/GSilvestri92/mognet/actions/workflows/test.yml/badge.svg" alt="Test"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-lightgrey" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows, macOS and Linux">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
 </p>
 
@@ -13,7 +13,7 @@
 
 <img src="assets/icon.png" alt="A moogle in a postman cap holding a sealed letter" width="128" align="right">
 
-mognet splits work across the Claude, ChatGPT and Google subscriptions you already pay for, plus a local Ollama model. Every vendor is used only through its own CLI and login: no token is read or copied, and no API key is needed.
+mognet splits work across the Claude, ChatGPT and Google subscriptions you already pay for, plus a local Ollama model. One of the three is enough. Every vendor is used only through its own CLI and login: no token is read or copied, and no API key is needed.
 
 It takes its name from the moogles' mail network in Final Fantasy IX: every request is a letter. This project is not affiliated with Square Enix.
 
@@ -42,15 +42,23 @@ mognet runs only when you call it. The one automatic part is the [hook for Claud
 
 | | What for | Needed |
 |---|---|---|
-| Windows and Node 22 or later | Running mognet | Yes |
+| Node 22 or later, on Windows, macOS or Linux | Running mognet | Yes |
 | [Ollama](https://ollama.com/download) 0.35.0 or later, running | Hosting the models below on this computer | Yes |
 | A **decision model** in Ollama | Choosing the destination and the difficulty of each request | Yes |
-| Claude Code, logged in with a subscription | Default destination: it gets whatever the router is unsure about | Yes |
-| Codex, logged in with ChatGPT | One more destination | Optional |
-| Antigravity (`agy`), logged in with Google | One more destination | Optional |
+| Claude Code, logged in with a subscription | A destination | At least one of these three |
+| Codex, logged in with ChatGPT | A destination | At least one of these three |
+| Antigravity (`agy`), logged in with Google | A destination | At least one of these three |
 | A **local model** in Ollama | Answering on this computer: private text and small text tasks | Optional |
 
-Without a working decision model nothing is routed: apart from private text, requests go to Claude unless you name a destination.
+Without a working decision model nothing is routed: apart from private text, requests go to the default destination unless you name another.
+
+The **default destination** gets work in the project and whatever the router is unsure about. It is the first one installed, in the order of the table. To choose another:
+
+```powershell
+mognet default codex
+```
+
+Agents that are not installed are left out of routing, fallbacks and checks.
 
 ## Install
 
@@ -65,10 +73,10 @@ cd mognet
 ```
 
 ```powershell
-npm.cmd link
+npm link
 ```
 
-`npm.cmd link` makes `mognet` available in every folder; without it, type `node mognet.mjs` from the clone instead. If PowerShell says that running scripts is disabled, type `mognet.cmd`.
+`npm link` makes `mognet` available in every folder; without it, type `node mognet.mjs` from the clone instead. If PowerShell says that running scripts is disabled, type `npm.cmd link` and `mognet.cmd`. If npm on macOS or Linux lacks the permission to write its global folder, choose one of yours with `npm config set prefix ~/.local`.
 
 ### 2. The decision model
 
@@ -106,7 +114,7 @@ If you do not want one:
 mognet model local off
 ```
 
-Small text tasks then go to Claude, and private text is not sent anywhere on its own.
+Small text tasks then go to the default destination, and private text is not sent anywhere on its own.
 
 mognet refuses Ollama's `:cloud` models in both roles, because they run on Ollama's servers.
 
@@ -116,7 +124,7 @@ mognet refuses Ollama's `:cloud` models in both roles, because they run on Ollam
 mognet doctor
 ```
 
-It checks the logins, API keys that would cause billing, Ollama, and that both models are installed and can do their job.
+It checks the logins of the agents you have, API keys that would cause billing, Ollama, and that both models are installed and can do their job.
 
 ## Commands
 
@@ -132,9 +140,10 @@ It checks the logins, API keys that would cause billing, Ollama, and that both m
 | `mognet new` | Forgets this folder's conversations |
 | `mognet quota` | Shows the quota left on each subscription. Same as `mognet` alone |
 | `mognet doctor` | Checks the setup |
+| `mognet default [claude\|codex\|agy]` | Chooses the [default destination](#requirements). Alone, shows it |
 | `mognet model [decision <name>\|local <name>\|local off]` | Chooses the Ollama model that [routes requests](#2-the-decision-model), or the one that [answers locally](#3-the-local-model-optional). Alone, shows both |
-| `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards |
-| `mognet on\|off [claude\|codex\|agy]` | Installs or removes the [hook](#hook-for-claude-code-codex-and-antigravity). Without a name, in Claude Code |
+| `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards. On macOS it lasts until the next restart; on Linux it shows the steps, which need administrator rights |
+| `mognet on\|off [claude\|codex\|agy]` | Installs or removes the [hook](#hook-for-claude-code-codex-and-antigravity). Without a name, in the program of the default destination |
 | `mognet status [claude\|codex\|agy]` | Shows where the hook is on. Without a name, all three |
 | `mognet work [on\|ask\|off]` | Lets the hook give work to Codex or agy [when Claude is short of quota](#work-when-claude-is-short), or to Codex alone with your approval. Alone, shows the setting |
 | `mognet kb [off\|read\|write]` | Sets access to the optional [Cartographer KB](#cartographer-kb-optional). Alone, shows the setting |
@@ -188,7 +197,7 @@ Prompts with secrets, tokens, private keys, IBAN, tax codes or the words "confid
 ## Hook for Claude Code, Codex and Antigravity
 
 ```powershell
-mognet on
+mognet on claude
 ```
 
 ```powershell
@@ -207,7 +216,7 @@ With the hook on, the first prompt of each new session is routed before Claude, 
 - To choose who answers, at any point, start a prompt with the name of another one: `claude:`, `codex:`, `gemini:` (or `agy:`) or `local:`. That model also gets the last question and answer, and follow-ups go there too.
 - A prompt that stays where you typed it is answered by the model of that session: the hook cannot change it.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
-- `mognet off`, `mognet off codex` or `mognet off agy` removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
+- `mognet off claude`, `mognet off codex` or `mognet off agy` removes the hook. `$env:MOGNET_HOOK = "off"` (`export MOGNET_HOOK=off` on macOS and Linux) disables it in one shell.
 
 ### Watch delegated work
 
@@ -234,7 +243,7 @@ mognet work ask
 ```
 
 - Only Codex does the work: if it is short of quota too, the work stays with Claude.
-- A window shows each command before it runs: refuse, allow once, or allow that same command for the rest of the conversation. No answer in 5 minutes means no.
+- A window shows each command before it runs: refuse, allow once, or allow that same command for the rest of the conversation. No answer in 5 minutes means no. On Linux the window needs `zenity`. On macOS a request too long for the window is refused.
 - Commands such as `git push`, `git merge` and `gh pr create` go through command approval, with no option to remember the approval.
 - It does not ask for file edits inside the folder, nor for plain reads of it such as `git status`. Files in `.git`, `.codex` and `.claude` are always asked about.
 - **You approve a command, not its effects**: an approved `npm test` can do whatever the project's scripts do, outside the folder too.

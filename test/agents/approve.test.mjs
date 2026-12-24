@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { temporaryHome } from '../../fixtures/home.mjs';
+import { fakeProgram, temporaryHome } from '../../fixtures/home.mjs';
 
 const home = temporaryHome('approve');
 const folder = join(home, 'project');
@@ -11,7 +11,7 @@ mkdirSync(join(folder, '.git'), { recursive: true });
 mkdirSync(join(home, 'elsewhere'));
 symlinkSync(join(home, 'elsewhere'), join(folder, 'link'), 'junction');
 
-const { inside, onlyReads, question, visible } = await import('../../src/agents/approve.mjs');
+const { dialog, inside, onlyReads, question, visible } = await import('../../src/agents/approve.mjs');
 const { codexAsking } = await import('../../src/agents/codex.mjs');
 const windows = { skip: process.platform !== 'win32' };
 // As Codex 0.180 writes it.
@@ -62,6 +62,35 @@ test('file changes are asked when one is elsewhere, moved elsewhere, or unknown'
   assert.ok(ask(undefined));
 });
 
+const posix = { skip: process.platform === 'win32' };
+test('on macOS and Linux only one plain read of the folder is not asked', posix, () => {
+  const run = (text, program = '/bin/zsh') => `${program} -lc ${quoted(text)}`;
+  for (const text of ['cat a.txt', 'ls -la', 'rg -n hello src', 'git status --short', "cat 'my file.txt'", `cat ${folder}/a.txt`]) assert.ok(onlyReads(run(text), folder), text);
+  assert.ok(onlyReads('/usr/bin/bash -lc ls', folder));
+  for (const text of ['node a.js', 'cat a; node b', 'cat a | sh', 'cat a > b', 'cat $(node a.js)', 'cat $HOME/a', 'cat ../a', 'cat /etc/passwd', 'cat ~/a', 'cat link/a.txt', 'cat *', 'cat .git/config', 'cat a\\ b',
+    'grep -f/etc/passwd x', 'grep -rR x', 'wc --files0-from=a', 'rg --pre node x', 'find . -delete', 'git push', 'git diff --output=a', 'cat a\nnode b', '']) assert.ok(!onlyReads(run(text), folder), text);
+  for (const program of ['bash', './bash', '/tmp/bash']) assert.ok(!onlyReads(run('ls', program), folder), program);
+  assert.ok(!inside(folder, '.GIT/config') && !inside(folder, 'link/a') && inside(folder, 'new/a'));
+});
+
+test('each system has its window, where only a clear yes is a yes', () => {
+  const request = { title: 'Codex wants to run a command', text: 'rm "$HOME" <b>\r\nnext', details: 'Folder: x', repeat: true, wait: 300000 };
+  const always = 'Allow in this conversation';
+  const mac = dialog(request, 'darwin');
+  assert.deepEqual(mac.args.slice(2), ['Codex wants to run a command\n\nrm "$HOME" <b>\nnext\n\nFolder: x', 'yes', '300']);
+  assert.deepEqual([mac.read(0, 'Allow once'), mac.read(0, always), mac.read(0, 'no'), mac.read(1, ''), mac.read(null, 'Allow once')], ['once', 'always', 'no', 'no', 'no']);
+  assert.equal(dialog({ ...request, text: 'x'.repeat(3000) }, 'darwin'), null);
+  assert.equal(dialog({ ...request, text: 'x\n'.repeat(40) }, 'darwin'), null);
+  const linux = dialog(request, 'linux');
+  assert.ok(linux.input.includes('rm "$HOME" <b>') && !linux.args.join(' ').includes('HOME'));
+  assert.deepEqual([linux.read(0, ''), linux.read(1, always), linux.read(1, ''), linux.read(5, ''), linux.read(null, '')], ['once', 'always', 'no', 'no', 'no']);
+  const once = dialog({ ...request, repeat: false }, 'linux');
+  assert.ok(!once.args.join(' ').includes(always));
+  assert.equal(once.read(1, always), 'no');
+  const windowsOne = dialog(request, 'win32');
+  assert.deepEqual([windowsOne.read(0, 'once'), windowsOne.read(0, 'always'), windowsOne.read(0, 'x')], ['once', 'always', 'no']);
+});
+
 test('hidden characters are written out', () => {
   assert.equal(visible('a\u202eb\u0000\nc'), 'a\\u{202e}b\\u{0}\r\nc');
 });
@@ -94,11 +123,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
 });
 `);
-writeFileSync(join(home, 'codex.cmd'), `@"${process.execPath}" "%~dp0fake.mjs" %*\r\n`);
+fakeProgram(home, 'codex', join(home, 'fake.mjs'));
 process.env.PATH = `${home}${delimiter}${process.env.PATH}`;
 const sent = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
-test('answers reach Codex one at a time, "always" holds for the same command, and the conversation resumes', windows, async () => {
+test('answers reach Codex one at a time, "always" holds for the same command, and the conversation resumes', async () => {
   const s = { cwd: folder, model: 'm', effort: 'high' };
   const replies = ['always', 'no', 'once', 'no'];
   const seen = [];
@@ -114,13 +143,13 @@ test('answers reach Codex one at a time, "always" holds for the same command, an
   assert.equal(sent().filter((m) => m.method === 'thread/resume')[0].params.threadId, 't1');
 });
 
-test('a window that fails is a refusal; a failed turn and a dead Codex are errors', windows, async () => {
+test('a window that fails is a refusal; a failed turn and a dead Codex are errors', async () => {
   assert.equal(await codexAsking('node x', { cwd: folder }, { approve: async () => { throw new Error('x'); } }), 'decline');
   await assert.rejects(codexAsking('fail', { cwd: folder }), /no quota/);
   await assert.rejects(codexAsking('die', { cwd: folder }), /codex broke/);
 });
 
-test('the time limit also closes the window', windows, async () => {
+test('the time limit also closes the window', async () => {
   let closed = false;
   const approve = (q, { signal }) => new Promise((done) => signal.addEventListener('abort', () => { closed = true; done('no'); }));
   await assert.rejects(codexAsking('node x', { cwd: folder }, { approve, timeout: 3000 }), /timed out/);

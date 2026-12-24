@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RESERVE, STATE_DIR, readJson, writeJson } from './src/config.mjs';
+import { AGENTS, installed } from './src/agents/installed.mjs';
 import { quotaCache, quotaRows, summarize } from './src/routing/availability.mjs';
 import { isPrivate } from './src/routing/classify.mjs';
 import { delegate } from './src/hooks/delegate.mjs';
@@ -22,7 +23,7 @@ const PRIVATE_DEADLINE = 25000; // since the start, for private text typed in ag
 const KEPT = 50; // sessions remembered
 const file = join(STATE_DIR, 'hook.json');
 
-const providers = ['claude', 'codex', 'agy'];
+const providers = Object.keys(AGENTS).filter(installed);
 
 function refreshIfNeeded(cache, state) {
   // Reading the quota takes seconds: it happens in the background, for the next prompt. A vendor that

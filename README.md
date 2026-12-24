@@ -45,6 +45,14 @@ node mognet.mjs doctor
 
 `doctor` checks logins, API keys that would cause billing, and the Ollama context length.
 
+To type `mognet` from any folder instead of `node mognet.mjs`, link it once from the clone:
+
+```powershell
+npm.cmd link
+```
+
+The command runs this clone, so changes apply at once. If PowerShell says that running scripts is disabled, type `mognet.cmd`, or delete `mognet.ps1` from the folder that `npm.cmd prefix -g` prints. `npm.cmd rm -g mognet` removes the command.
+
 ```powershell
 node mognet.mjs chat
 ```

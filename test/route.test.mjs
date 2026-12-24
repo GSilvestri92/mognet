@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, beforeEach } from 'node:test';
@@ -64,8 +64,12 @@ test('leaving Claude needs 0.6, 0.8 for the local model, or the confidence asked
   }
 });
 
-test('a request that needs the KB does not go to the local model', async () => {
+test('a request that needs the KB leaves the local model only when a KB is on', async () => {
   picks('local', 0.99);
+  assert.equal((await classify('riassumi la pagina della kb')).to, 'local');
+  mkdirSync(join(home, '.gemini', 'config'), { recursive: true });
+  writeFileSync(join(home, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{"cartographer":{"url":"http://kb"}}}');
+  writeJson(join(STATE_DIR, 'config.json'), { kb: 'read' });
   assert.equal((await classify('riassumi la pagina della kb')).to, 'claude');
 });
 

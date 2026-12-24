@@ -1,6 +1,7 @@
 // Picks the destination of a conversation's first prompt: fixed rules, then the local decision model, then quota.
 import { join } from 'node:path';
 import { OLLAMA, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
+import { kbTools } from './kb.mjs';
 import { quota } from './quota.mjs';
 
 const MODEL = 'nimble';
@@ -51,7 +52,7 @@ export async function classify(prompt, { sure = SURE, timeout } = {}) {
     const confidence = answers.to.confidence;
     const simple = answers.simple.noul >= 0.7;
     // The local model cannot read the KB.
-    if (choice === 'local' && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', simple, reason: 'rule: needs the KB' };
+    if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return { to: 'claude', simple, reason: 'rule: needs the KB' };
     if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return { to: 'claude', simple, reason: `unsure (${choice} ${confidence.toFixed(2)})` };
     return { to: choice, simple, reason: `${MODEL} ${confidence.toFixed(2)}` };
   } catch (e) {

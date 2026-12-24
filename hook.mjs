@@ -133,13 +133,13 @@ async function delegate({ home, label, prefix = home, ignore, named, work }, typ
     : 'You may edit files in this folder and run commands.';
   const text = write ? `${request}\n\n(${rules} Do not push, merge or publish anything.)` : request;
   try {
-    const { agents } = await import('./agents.mjs');
+    const { runAgent } = await import('./agents.mjs');
     s = { ...s, write, commands: write, ask: write && asking };
     const deadline = write ? WORK_DEADLINE : DEADLINE;
     let timer;
     // A little after the agent's own timeout, which also stops its process.
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${deadline / 60000} minutes`)), deadline + 15000); });
-    const answer = await Promise.race([agents[to](text, s, { timeout: deadline }), late]).finally(() => clearTimeout(timer));
+    const answer = await Promise.race([runAgent(to, text, s, { timeout: deadline }), late]).finally(() => clearTimeout(timer));
     Object.assign(session, { to, s, last: { prompt: prompt.slice(0, 4000), answer: answer.slice(0, 20000) }, hidden: session.hidden || secret || past?.hidden });
     const model = [to, s.model, s.effort && `effort ${s.effort}`].filter(Boolean).join(' / ');
     const note = `[mognet: ${model} - ${reason}. ${write ? `It could edit files and run commands${asking ? ', asking you first except for plain reads' : ''}: review the changes.` : 'Read-only: mognet let it change no files, so do not loosen your own permissions.'} Follow-ups go there too; start with "${prefix}:" to ask ${label}.]`;

@@ -128,6 +128,7 @@ It checks the logins, API keys that would cause billing, Ollama, and that both m
 | `mognet chat [--auto\|--read-only]` | Interactive conversation |
 | `mognet route "<prompt>"` | Shows where a prompt would go, without sending it |
 | `mognet session` | Lists this folder's conversations and how to open each in its own CLI |
+| `mognet watch` | Shows live activity from mognet turns in this folder, including those delegated by a hook |
 | `mognet new` | Forgets this folder's conversations |
 | `mognet quota` | Shows the quota left on each subscription. Same as `mognet` alone |
 | `mognet doctor` | Checks the setup |
@@ -207,6 +208,12 @@ With the hook on, the first prompt of each new session is routed before Claude, 
 - A prompt that stays where you typed it is answered by the model of that session: the hook cannot change it.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
 - `mognet off`, `mognet off codex` or `mognet off agy` removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
+
+### Watch delegated work
+
+`mognet ask` and `mognet chat` show activity as it arrives on the terminal's stderr, while answers go to stdout. For a prompt delegated by a hook, open another terminal tab in the same folder and run `mognet watch` (or `node mognet.mjs watch` from the clone). Press Ctrl+C to stop watching.
+
+The monitor follows concurrent turns and shows the destination, model, elapsed time and reported activity, such as a tool call or a pending approval. Each CLI decides which events it emits. The local status files contain activity labels and session metadata, with prompts, tool arguments, tool results and answer text excluded.
 
 ### Work when Claude is short
 

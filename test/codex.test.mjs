@@ -30,7 +30,9 @@ childProcess.spawn = (command, args) => {
   child.stdin.on('end', () => {
     appendFileSync(${JSON.stringify(log)}, JSON.stringify({ command, args: args.join(' '), prompt }) + '\\n');
     if (process.env.FAKE_FAIL) { child.stderr.end(command + ' broke'); return setImmediate(() => child.emit('close', 3)); }
-    child.stdout.end(JSON.stringify(command === 'claude' ? { result: 'claude says perché', session_id: 'c1' } : { status: 'SUCCESS', response: 'agy says so', conversation_id: 'a1' }));
+    child.stdout.end(JSON.stringify(command === 'claude'
+      ? { type: 'result', result: 'claude says perché', session_id: 'c1' }
+      : { event: 'result', result: { status: 'SUCCESS', response: 'agy says so', conversation_id: 'a1' } }));
     child.stdout.on('end', () => child.emit('close', 0));
   });
   return child;

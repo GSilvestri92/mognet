@@ -1,6 +1,6 @@
 // A conversation stays with the subscription and model that took its first prompt.
 import { createInterface } from 'node:readline';
-import { agents } from './agents.mjs';
+import { agents, runAgent } from './agents.mjs';
 import { check } from './check.mjs';
 import { RESERVE } from './config.mjs';
 import { resolveWrite, wantsWrite } from './permissions.mjs';
@@ -57,7 +57,7 @@ export async function turn(prompt, options = {}, confirm) {
     if (s.last && (await isNewTask(`${s.first}\n${s.last}`, prompt))) console.error('[this looks like a new task: "new" starts clean, and costs less]');
   }
   const active = { ...s, write: effective };
-  const answer = await agents[name](prompt, active);
+  const answer = await runAgent(name, prompt, active, { terminal: process.stderr.isTTY });
   active.first ??= prompt.slice(0, 1000);
   active.last = prompt.slice(0, 1000);
   state.current = name;

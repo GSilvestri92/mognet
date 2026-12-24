@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { temporaryHome, installQuotaCLIs } from '../../fixtures/home.mjs';
+import { installAgents, temporaryHome, installQuotaCLIs } from '../../fixtures/home.mjs';
 
 const mognet = fileURLToPath(new URL('../../mognet.mjs', import.meta.url));
 const temp = temporaryHome('cli');
@@ -95,6 +95,16 @@ test('every vendor failing gives three "not readable" lines, codex with its exit
     unreadable('codex', 'codex app-server closed before answering (exit 3)'),
     unreadable('agy', 'agy is not logged in'),
   ]);
+});
+
+test('agents that are not installed are optional', () => {
+  const PATH = installAgents('codex');
+  const env = Object.fromEntries(Object.keys(process.env).filter((name) => /^path$/i.test(name)).map((name) => [name, PATH]));
+  assert.equal(cli(['default'], env).stdout.trim(), 'Default destination: codex');
+  assert.match(cli(['quota'], env).stdout, /^claude +not installed\r?\ncodex +not readable/);
+  assert.match(cli(['doctor'], env).stdout, /^- +Claude Code not installed: optional[^]*WARN at least one agent ready/m);
+  assert.match(cli(['on'], env).stdout, /open codex/);
+  assert.equal(cli(['off'], env).status, 0);
 });
 
 test('on and off reach the Claude Code hook settings unless Codex is named, and status shows both', () => {

@@ -1,6 +1,17 @@
 import { execFileSync, spawn } from 'node:child_process';
 
-// Killing cmd.exe or the agent alone leaves what it started running.
+// Every process on macOS and Linux, as { pid, parent, line }.
+export function processes() {
+  const table = execFileSync('ps', ['-Aww', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', timeout: 8000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] });
+  return [...table.matchAll(/^ *(\d+) +(\d+) +(.*)$/gm)].map(([, pid, parent, line]) => ({ pid: Number(pid), parent: Number(parent), line }));
+}
+
+// The children of a process, theirs, and so on.
+export function descendants(pid, all) {
+  return all.filter((p) => p.parent === pid).flatMap((p) => [p.pid, ...descendants(p.pid, all)]);
+}
+
+// Killing the shell or the agent alone leaves what it started running.
 export function killTree(child) {
   if (process.platform === 'win32' && child.pid) {
     try {
@@ -8,7 +19,14 @@ export function killTree(child) {
       return;
     } catch { /* fall back to killing the shell */ }
   }
+  let below = [];
+  if (process.platform !== 'win32' && child.pid) {
+    try { below = descendants(child.pid, processes()); } catch { /* without ps, only the child */ }
+  }
   child.kill('SIGKILL');
+  for (const pid of below) {
+    try { process.kill(pid, 'SIGKILL'); } catch { /* it has already ended */ }
+  }
 }
 
 // Vendor streams can mix JSON and diagnostics. Decode before splitting, and

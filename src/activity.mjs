@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { STATE_DIR, folderKey, readJson, writeJson } from './config.mjs';
+
+// The same folder may be reached through a link: the program that calls the hook and the terminal may name it differently.
+export function realFolder(cwd) {
+  try { return folderKey(realpathSync.native(cwd)); } catch { return folderKey(cwd); }
+}
 
 const directory = join(STATE_DIR, 'activity');
 const heartbeat = 5000;
@@ -36,7 +41,7 @@ export async function withActivity(name, session, { terminal = false, ...options
   const file = join(directory, `${randomUUID()}.json`);
   const label = [name, identifier(session.model), identifier(session.effort)].filter(Boolean).join(' / ');
   const started = Date.now();
-  const record = { cwd: folderKey(session.cwd), label, events: [] };
+  const record = { cwd: realFolder(session.cwd), label, events: [] };
   let sequence = 0;
   let finished = false;
   const save = () => {

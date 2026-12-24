@@ -1,16 +1,19 @@
 import { join } from 'node:path';
 import { EXPIRING, STATE_DIR, readJson, writeJson } from '../config.mjs';
+import { installed } from '../agents/installed.mjs';
 import { quota } from '../agents/quota.mjs';
 
 const cacheFile = join(STATE_DIR, 'quota.json');
 const MAX_AGE = 5 * 60_000;
 
+// What was read from an agent that has since been removed does not count.
 export function quotaCache() {
-  return readJson(cacheFile, {}) ?? {};
+  return Object.fromEntries(Object.entries(readJson(cacheFile, {}) ?? {}).filter(([who]) => installed(who)));
 }
 
 // Hooks only use cached data, even when stale. An unreadable provider has no usable windows.
 export async function quotaRows(who, { cached = false } = {}) {
+  if (!installed(who)) return [];
   const entry = quotaCache()[who];
   if (cached || Date.now() - entry?.at <= MAX_AGE) {
     return Array.isArray(entry?.rows) ? entry.rows : [];

@@ -1,5 +1,6 @@
 // A conversation stays with the subscription and model that took its first prompt.
 import { agents, runAgent } from '../agents/agents.mjs';
+import { defaultAgent, NONE } from '../agents/installed.mjs';
 import { check } from './check.mjs';
 import { RESERVE } from '../config.mjs';
 import { resolveWrite, wantsWrite } from '../permissions.mjs';
@@ -22,8 +23,9 @@ async function chooseSession(prompt, options, state, auto, confirm) {
     name = picked.to;
     // The local model cannot edit files; a private request stays there all the same.
     if (name === 'local' && !isPrivate(prompt) && (options.write || (auto && wantsWrite(prompt)))) {
-      name = 'claude';
-      picked = { ...sized('claude', picked.level), reason: 'writing needs an agent' };
+      name = defaultAgent();
+      if (!name) throw new Error(NONE);
+      picked = { ...sized(name, picked.level), reason: 'writing needs an agent' };
     }
     console.error(`[router: ${label(name, picked, auto)} - ${picked.reason}]`);
   }

@@ -33,9 +33,12 @@ export const EXPIRING = { hours: 48, left: 50 }; // a weekly window that resets 
 
 // The vendor's own executable when installed in ~/.local/bin, else the name to look up in PATH.
 export const bin = (name) => {
-  const path = join(homedir(), '.local', 'bin', `${name}.exe`);
+  const path = join(homedir(), '.local', 'bin', process.platform === 'win32' ? `${name}.exe` : name);
   return existsSync(path) ? path : name;
 };
+
+// The name to type in a terminal: PowerShell may refuse the scripts that npm installs next to the .cmd ones.
+export const typed = (name) => (process.platform === 'win32' ? `${name}.cmd` : name);
 
 // For files that can be rebuilt: a missing or damaged one counts as absent.
 export function readJson(file, fallback) {

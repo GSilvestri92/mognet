@@ -1,4 +1,4 @@
-// `work ask`: which of Codex's requests need the user, and the Windows dialog that asks. No answer means no.
+// `work ask`: which of Codex's requests need the user, and the window that asks. No answer means no.
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -26,29 +26,35 @@ export function inside(folder, path) {
 }
 
 // Codex reports a command quoted as for a POSIX shell: raw in single quotes, with backslashes doubled in double quotes.
-const SHELL = /^"[A-Z]:\\\\(?:Windows\\\\System32\\\\WindowsPowerShell\\\\v1\.0\\\\powershell|Program Files\\\\PowerShell\\\\7\\\\pwsh)\.exe" -Command (?:'([^']*)'|"((?:[^"\\]|\\.)*)")$/is;
-// What PowerShell gets, or undefined when the command is written in another way.
+const WINDOWS = process.platform === 'win32';
+const SHELL = WINDOWS ? /^"[A-Z]:\\\\(?:Windows\\\\System32\\\\WindowsPowerShell\\\\v1\.0\\\\powershell|Program Files\\\\PowerShell\\\\7\\\\pwsh)\.exe" -Command (?:'([^']*)'|"((?:[^"\\]|\\.)*)")$/is
+  : /^(?:\/usr)?\/bin\/(?:ba|z|da)?sh -l?c (?:'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"\\]+))$/s;
+// What the shell gets, or undefined when the command is written in another way.
 function script(command) {
   const found = SHELL.exec(command);
-  return found?.[1] ?? found?.[2]?.replace(/\\(["\\$\x60])/g, '$1');
+  return found?.[1] ?? found?.[3] ?? found?.[2]?.replace(/\\(["\\$\x60])/g, '$1');
 }
 
-const READERS = /^(?:get-content|get-childitem|get-location|test-path|select-string|rg)$/i;
+const READERS = WINDOWS ? /^(?:get-content|get-childitem|get-location|test-path|select-string|rg)$/i : /^(?:cat|ls|pwd|head|tail|wc|grep|rg)$/;
 const GIT_READ = /^git (?:status|diff|log)(?: (?:--short|--stat|--oneline|--cached|--staged|--name-only|-\d+))*$/;
 
 // One plain command that only reads this folder. Whatever is not clearly so is asked.
 export function onlyReads(command, cwd) {
   const text = script(command);
   if (!text || !/^[\x20-\x7e]+$/.test(text) || /[;&|<>`$(){}@#%]/.test(text)) return false;
+  // On macOS and Linux: escapes, and patterns that the shell turns into names of files, links included.
+  if (!WINDOWS && /[\\*?[\]!]/.test(text)) return false;
   if (GIT_READ.test(text)) return true;
-  // Quotes glued to other text are joined by PowerShell: too clever to judge.
+  // Quotes glued to other text are joined by the shell: too clever to judge.
   if (!/^(?:(?:"[^"]*"|'[^']*'|[^\s'"]+)(?: +|$))+$/.test(text)) return false;
   const words = text.match(/"[^"]*"|'[^']*'|[^\s'"]+/g);
   if (!READERS.test(words[0])) return false;
   return words.slice(1).every((word) => {
     const value = word.replace(/^(['"])(.*)\1$/, '$2');
     if (/^--(?:pre|hostname-bin)/.test(value) || value.includes('..')) return false;
-    if (value.startsWith('-')) return !/[:\\/]/.test(value);
+    // -R and -L follow links out of the folder.
+    if (value.startsWith('-')) return !/[:\\/]/.test(value) && (WINDOWS || !/=|^-\w*[RL]/.test(value));
+    if (!WINDOWS) return !value.startsWith('~') && inside(cwd, value);
     // Commas make a list, unless they are in quotes.
     if (value !== word && value.includes(',')) return false;
     return value.split(',').every((path) => !/^[\\/~]/.test(path)
@@ -79,7 +85,7 @@ export function question({ method, params }, item, folder) {
 // Characters that would hide or reorder part of a command are written out.
 export const visible = (text) => String(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => (c === '\n' ? '\r\n' : `\\u{${c.codePointAt(0).toString(16)}}`));
 
-// The request arrives on stdin, so nothing the agent wrote is ever part of this script.
+// Windows. The request arrives on stdin, so nothing the agent wrote is ever part of this script.
 const DIALOG = `
 $ErrorActionPreference = 'Stop'
 $q = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())) | ConvertFrom-Json
@@ -105,18 +111,57 @@ $f.Hide()
 switch ($f.ShowDialog()) { 'Yes' { 'once' } 'Retry' { 'always' } default { 'no' } }
 `;
 
+const ALWAYS = 'Allow in this conversation';
+// macOS. The request arrives as arguments, for the same reason.
+const APPLESCRIPT = `on run argv
+  set choices to {"Allow once", "Refuse"}
+  if item 2 of argv is "yes" then set choices to {"${ALWAYS}"} & choices
+  set answer to display dialog (item 1 of argv) with title "mognet" buttons choices default button "Refuse" cancel button "Refuse" with icon caution giving up after ((item 3 of argv) as integer)
+  if gave up of answer then return "no"
+  return button returned of answer
+end run`;
+
+// How each system asks: the program, its input, and what its exit code and output mean. null: it cannot show this request.
+export function dialog({ title, text, details, repeat, wait }, platform = process.platform) {
+  if (platform === 'win32') {
+    return {
+      command: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      args: ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', Buffer.from(DIALOG, 'utf16le').toString('base64')],
+      input: Buffer.from(JSON.stringify({ title, text, details, repeat, wait })).toString('base64'),
+      read: (code, out) => (['once', 'always'].includes(out) ? out : 'no'),
+    };
+  }
+  const body = `${title}\n\n${text}\n\n${details}`.replaceAll('\r\n', '\n');
+  const seconds = String(Math.ceil(wait / 1000));
+  if (platform === 'darwin') {
+    // This window does not scroll: nobody may approve a command whose end is off the screen.
+    if (body.length > 2000 || body.split('\n').length > 30) return null;
+    return {
+      command: '/usr/bin/osascript', args: ['-e', APPLESCRIPT, body, repeat ? 'yes' : 'no', seconds], input: '',
+      read: (code, out) => (code !== 0 ? 'no' : { 'Allow once': 'once', [ALWAYS]: 'always' }[out] ?? 'no'),
+    };
+  }
+  return {
+    command: 'zenity',
+    args: ['--text-info', '--title=mognet', '--width=640', '--height=400', '--ok-label=Allow once', '--cancel-label=Refuse', `--timeout=${seconds}`, ...(repeat ? [`--extra-button=${ALWAYS}`] : [])],
+    input: body,
+    // An extra button prints its label and exits like a refusal; no answer in time has a code of its own.
+    read: (code, out) => (code === 0 ? 'once' : code === 1 && repeat && out === ALWAYS ? 'always' : 'no'),
+  };
+}
+
 // Resolves to 'once', 'always' or 'no'. A window that cannot open is a no.
 export function ask(q, { signal, wait = WAIT } = {}) {
   return new Promise((done) => {
-    const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', Buffer.from(DIALOG, 'utf16le').toString('base64')],
-      { windowsHide: true, signal, stdio: ['pipe', 'pipe', 'ignore'] });
+    const details = [`Folder: ${q.cwd ?? q.folder}`, q.reason && `Codex says: ${q.reason}`, `No answer in ${Math.round(wait / 60000)} minutes means no.`].filter(Boolean).join('\n');
+    const window = dialog({ title: q.title, text: visible(q.text), details: visible(details), repeat: Boolean(q.key), wait });
+    if (!window) return done('no');
+    const child = spawn(window.command, window.args, { windowsHide: true, signal, stdio: ['pipe', 'pipe', 'ignore'] });
     let out = '';
     child.stdout.setEncoding('utf8').on('data', (d) => (out += d));
     child.stdin.on('error', () => {});
     child.on('error', () => done('no'));
-    child.on('close', () => done(['once', 'always'].includes(out.trim()) ? out.trim() : 'no'));
-    const details = [`Folder: ${q.cwd ?? q.folder}`, q.reason && `Codex says: ${q.reason}`, `No answer in ${Math.round(wait / 60000)} minutes means no.`].filter(Boolean).join('\n');
-    child.stdin.end(Buffer.from(JSON.stringify({ title: q.title, text: visible(q.text), details: visible(details), repeat: Boolean(q.key), wait })).toString('base64'));
+    child.on('close', (code) => done(window.read(code, out.trim())));
+    child.stdin.end(window.input);
   });
 }

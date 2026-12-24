@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codexActivity, toolActivity, withActivity } from '../activity.mjs';
 import { codexAsking } from './codex.mjs';
+import { AGENTS, installed } from './installed.mjs';
 import { runStreaming } from './process.mjs';
 import { bin, OLLAMA } from '../config.mjs';
 import { agyGrant, claudeKb, codexKb } from '../kb.mjs';
@@ -13,7 +14,9 @@ const modelOrId = (value) => {
   return value;
 };
 
-export function runAgent(name, prompt, session, options = {}) {
+export async function runAgent(name, prompt, session, options = {}) {
+  // `syscall` as in the error of a program that cannot start: nothing has run, so no file was changed.
+  if (name !== 'local' && !installed(name)) throw Object.assign(new Error(`${AGENTS[name]} is not installed`), { syscall: 'spawn' });
   return withActivity(name, session, options, (progress) => agents[name](prompt, session, progress));
 }
 

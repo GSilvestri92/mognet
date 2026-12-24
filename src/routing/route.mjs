@@ -10,7 +10,7 @@ export const sized = (to, level, group) => ({ ...MODELS[to === 'agy' && group ==
 const fallbacks = {
   claude: [{ to: 'agy', group: 'Claude' }, { to: 'codex' }],
   codex: [{ to: 'claude' }, { to: 'agy', group: 'Claude' }],
-  agy: [{ to: 'claude' }, { to: 'codex', short: true }],
+  agy: [{ to: 'claude' }, { to: 'codex', short: true }, { to: 'agy', group: 'Claude', short: true }],
 };
 
 // Check workers in order. Both agy pools share a single CLI response.
@@ -30,7 +30,7 @@ export async function takeOver(level, options = {}) {
 }
 
 function mayUseExpiring(prompt, picked, options) {
-  const homePrompt = options.cached && picked.to === (options.home ?? 'claude');
+  const homePrompt = options.cached && picked.to === options.home;
   return picked.clear && !homePrompt && !options.write && !wantsWrite(prompt);
 }
 
@@ -45,7 +45,7 @@ function fallback(original, left, alternatives) {
     spare = next.left;
     if (spare >= RESERVE) break;
   }
-  if (spare === 0) throw new Error('no quota left on Claude, Codex or agy: wait for a reset, or use --to local');
+  if (spare === 0) throw new Error('no quota left on any installed agent: wait for a reset, or use --to local');
   return { ...best, reason: `${original.reason}; ${original.to} has ${left}% left` };
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import childProcess from 'node:child_process';
@@ -26,6 +26,7 @@ childProcess.spawn = () => {
 childProcess.execFileSync = (...args) => { killed = args; };
 syncBuiltinESMExports();
 const { agents, runAgent } = await import('../../src/agents/agents.mjs');
+const { activityRecords, realFolder } = await import('../../src/activity.mjs');
 const { LOCAL_MODEL, OLLAMA } = await import('../../src/config.mjs');
 
 test('Codex skips broken lines and decodes a split UTF-8 character in the final answer', async () => {
@@ -49,23 +50,23 @@ test('early stdin closure reports the UTF-8 child error instead of EPIPE', async
 
 test('agent activity is available before the answer and contains only status labels', async () => {
   const cases = [
-    ['claude', { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: 'private' }] } },
+    ['claude', { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: 'hunter2' }] } },
       'Using Read', { type: 'result', result: 'answer', session_id: 'id' }],
-    ['agy', { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'run_command', tool_info: { parameters: 'private' } } },
+    ['agy', { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'run_command', tool_info: { parameters: 'hunter2' } } },
       'Using run_command', { event: 'result', result: { status: 'SUCCESS', response: 'answer', conversation_id: 'id' } }],
-    ['codex', { type: 'item.started', item: { type: 'command_execution', command: 'private' } },
+    ['codex', { type: 'item.started', item: { type: 'command_execution', command: 'hunter2' } },
       'Running a command', { type: 'item.completed', item: { type: 'agent_message', text: 'answer' } }],
   ];
   const activity = join(home, '.mognet', 'activity');
   for (const [name, event, action, result] of cases) {
-    const pending = runAgent(name, 'private prompt', { cwd: home, model: 'test-model' });
+    const pending = runAgent(name, 'hunter2 prompt', { cwd: home, model: 'test-model' });
     const file = readdirSync(activity).find((file) => file.endsWith('.json'));
     const snapshot = () => readFileSync(join(activity, file), 'utf8');
     const line = JSON.stringify(event) + '\r\n';
     child.stdout.write(line.slice(0, 10));
     child.stdout.write(line.slice(10));
     assert.ok(snapshot().includes(action));
-    assert.doesNotMatch(snapshot(), /private|Finished/);
+    assert.doesNotMatch(snapshot(), /hunter2|Finished/);
     child.stdout.write(JSON.stringify(result));
     child.emit('close', 0);
     assert.equal(await pending, 'answer');
@@ -100,6 +101,18 @@ test('watch reads ongoing turns from a separate process and filters by folder', 
   turn.stdout.write('{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n');
   turn.emit('close', 0);
   assert.deepEqual(await settled, [{ status: 'fulfilled', value: 'ok' }, { status: 'fulfilled', value: 'ok' }]);
+});
+
+test('activity reported through a link to the folder belongs to the folder', async () => {
+  const folder = join(home, 'real');
+  const link = join(home, 'link');
+  mkdirSync(folder);
+  symlinkSync(folder, link, 'junction');
+  const pending = runAgent('codex', 'x', { cwd: link });
+  assert.equal(activityRecords(realFolder(folder)).length, 1);
+  child.stdout.write('{"item":{"type":"agent_message","text":"ok"}}\n');
+  child.emit('close', 0);
+  await pending;
 });
 
 test('Codex timeout stops the Windows process tree after 15 minutes', async (t) => {

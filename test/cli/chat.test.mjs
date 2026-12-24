@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { quotas } from '../../fixtures/quotas.mjs';
-import { temporaryHome } from '../../fixtures/home.mjs';
+import { installAgents, temporaryHome } from '../../fixtures/home.mjs';
 
 const home = temporaryHome('chat');
-process.env.PATH = home;
+process.env.PATH = installAgents('claude', 'codex', 'agy');
 
 const { ask, chat, parse, reset, session, setAuto } = await import('../../src/cli/chat.mjs');
 const { turn } = await import('../../src/cli/turn.mjs');

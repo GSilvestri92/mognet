@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, beforeEach } from 'node:test';
+import { temporaryHome } from '../fixtures/home.mjs';
 
-const home = mkdtempSync(join(tmpdir(), 'mognet-models-'));
-after(() => rmSync(home, { recursive: true, force: true }));
-process.env.HOME = process.env.USERPROFILE = home;
+const home = temporaryHome('models');
 const installed = {
   nimble: { capabilities: ['decision'] },
   other: { capabilities: ['decision'] },
@@ -25,10 +22,10 @@ globalThis.fetch = async (url, { body }) => {
   if (url.endsWith('/api/chat')) return answer({ message: { content: 'hi' } });
   return answer({ answers: { to: { choice: 'local', confidence: 0.9 }, level: { choice: 'normal', confidence: 0.9 } } });
 };
-const { model, modelFor } = await import('../models.mjs');
-const { agents } = await import('../agents.mjs');
-const { classify } = await import('../route.mjs');
-const { STATE_DIR, readJson, writeJson } = await import('../config.mjs');
+const { model, modelFor } = await import('../src/models.mjs');
+const { agents } = await import('../src/agents/agents.mjs');
+const { classify } = await import('../src/routing/classify.mjs');
+const { STATE_DIR, readJson, writeJson } = await import('../src/config.mjs');
 const settings = join(STATE_DIR, 'config.json');
 const log = console.log;
 after(() => { console.log = log; });

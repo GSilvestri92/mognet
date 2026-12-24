@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { after, beforeEach } from 'node:test';
+import test, { beforeEach } from 'node:test';
+import { temporaryHome } from '../fixtures/home.mjs';
 
-const home = mkdtempSync(join(tmpdir(), 'mognet-kb-'));
-after(() => rmSync(home, { recursive: true, force: true }));
-process.env.HOME = process.env.USERPROFILE = home;
-const { agyGrant, claudeKb, codexKb, kb, kbTools } = await import('../kb.mjs');
-const { readJson, writeJson } = await import('../config.mjs');
+const home = temporaryHome('kb');
+const { agyGrant, claudeKb, codexKb, kb, kbTools } = await import('../src/kb.mjs');
+const { readJson, writeJson } = await import('../src/config.mjs');
 
 const config = join(home, '.gemini', 'config', 'mcp_config.json');
 mkdirSync(join(home, '.gemini', 'config'), { recursive: true });

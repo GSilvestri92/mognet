@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { temporaryHome } from '../fixtures/home.mjs';
 
-const home = mkdtempSync(join(tmpdir(), 'mognet-permissions-'));
-after(() => rmSync(home, { recursive: true, force: true }));
-process.env.HOME = process.env.USERPROFILE = home;
-globalThis.fetch = async () => { throw new Error('no network in tests'); };
+const home = temporaryHome('permissions');
 
-const { wantsWrite, risks, resolveWrite } = await import('../permissions.mjs');
+const { wantsWrite, risks, resolveWrite } = await import('../src/permissions.mjs');
 
 test('write verbs need a project target and a negation applies only to its verb', () => {
   for (const p of ['fix the bug in calc.js', 'aggiungi una funzione', 'update the README', 'sposta a.js',

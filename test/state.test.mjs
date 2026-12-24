@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
+import { temporaryHome } from '../fixtures/home.mjs';
 
-const home = mkdtempSync(join(tmpdir(), 'mognet-state-'));
-after(() => rmSync(home, { recursive: true, force: true }));
-process.env.HOME = process.env.USERPROFILE = home;
-globalThis.fetch = async () => { throw new Error('no network in tests'); };
+const home = temporaryHome('state');
 
-const { load, save, forget } = await import('../state.mjs');
+const { load, save, forget } = await import('../src/state.mjs');
 const file = join(home, '.mognet', 'session.json');
 const one = join(home, 'One');
 const two = join(home, 'Two');

@@ -3,13 +3,13 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OLLAMA } from './config.mjs';
-import { quota, run } from './quota.mjs';
-import { hook, status, work } from './install.mjs';
-import { kb } from './kb.mjs';
-import { model, modelFor, problem } from './models.mjs';
-import { ask, chat, preview, reset, session } from './chat.mjs';
-import { watch } from './activity.mjs';
+import { OLLAMA } from './src/config.mjs';
+import { quota, run } from './src/agents/quota.mjs';
+import { hook, status, work } from './src/hooks/install.mjs';
+import { kb } from './src/kb.mjs';
+import { model, modelFor, problem } from './src/models.mjs';
+import { ask, chat, preview, reset, session } from './src/cli/chat.mjs';
+import { watch } from './src/cli/watch.mjs';
 
 const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/)[0];
 
@@ -87,12 +87,12 @@ const commands = {
   quota: showQuota,
   doctor,
   context: (args) => setContext(args[0]),
-  ask: (args) => ask(args),
-  chat: (args) => chat(args),
+  ask,
+  chat,
   route: (args) => preview(args.join(' ')),
-  session: () => session(),
+  session,
   watch,
-  new: () => reset(),
+  new: reset,
   on: (args) => hook('on', args[0]),
   off: (args) => hook('off', args[0]),
   status: (args) => status(args[0]),

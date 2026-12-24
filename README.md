@@ -30,7 +30,7 @@ The model depends on how hard the request looks, on whichever subscription it go
 | Gemini (`agy`) | Hydrogen | Neon | Carbon |
 | Claude in `agy`, as a fallback | Sonnet, low effort | Sonnet | Opus |
 
-A doubtful difficulty counts as normal. `--model` overrides the choice, and the table is `MODELS` in [config.mjs](config.mjs).
+A doubtful difficulty counts as normal. `--model` overrides the choice, and the table is `MODELS` in [src/config.mjs](src/config.mjs).
 
 The router runs once, on the first prompt of a conversation. Follow-ups stay with the same model and session.
 
@@ -225,7 +225,7 @@ mognet work on
 
 It needs the hook in Claude Code, and does not apply to Codex sessions. When Claude has less than 20% of its quota left, Codex or agy does the work in its place.
 
-**This is standing permission to edit files and run commands**, without asking, even on `main` or with uncommitted changes, and possibly outside the folder. The agents are told not to push, merge or publish, but nothing enforces it. It applies only in git repositories and never to private text. `mognet work off` withdraws it.
+**This is standing permission to edit files and run commands**, without asking, even on `main` or with uncommitted changes, and possibly outside the folder. The agents are told to push, open or merge pull requests, or publish only when you explicitly ask, but nothing enforces it. It applies only in git repositories and never to private text. `mognet work off` withdraws it.
 
 To approve commands one by one instead:
 
@@ -235,6 +235,7 @@ mognet work ask
 
 - Only Codex does the work: if it is short of quota too, the work stays with Claude.
 - A window shows each command before it runs: refuse, allow once, or allow that same command for the rest of the conversation. No answer in 5 minutes means no.
+- Commands such as `git push`, `git merge` and `gh pr create` go through command approval, with no option to remember the approval.
 - It does not ask for file edits inside the folder, nor for plain reads of it such as `git status`. Files in `.git`, `.codex` and `.claude` are always asked about.
 - **You approve a command, not its effects**: an approved `npm test` can do whatever the project's scripts do, outside the folder too.
 

@@ -1,0 +1,10 @@
+{
+  "name": "mognet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Routes work across the Claude, ChatGPT and Google subscriptions and a local Ollama model.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}

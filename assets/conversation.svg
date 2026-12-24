@@ -1,5 +1,5 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 472' width='960' height='472' role='img' aria-label='Follow-ups stay with the same model and session; changing files asks [y/N] by default, or proceeds directly with --auto' font-family='Inter,Segoe UI,system-ui,-apple-system,Helvetica,Arial,sans-serif'>
-<title>Follow-ups stay with the same model and session; changing files asks [y/N] by default, or proceeds directly with --auto</title>
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 492' width='960' height='492' role='img' aria-label='What happens to every prompt after that: follow-ups stay with the same model and session, while /new starts over and the router picks again. File changes follow three modes: Read-only (ask --read-only), Ask (the default, asks [y/N] first), or Auto-write (--auto or /auto on). Commit and push stay with the user in every mode.' font-family='Inter,Segoe UI,system-ui,-apple-system,Helvetica,Arial,sans-serif'>
+<title>What happens to every prompt after that</title>
 <defs>
   <linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
     <stop offset='0%' stop-color='#0e1429'/>
@@ -7,229 +7,72 @@
     <stop offset='100%' stop-color='#101730'/>
   </linearGradient>
   <linearGradient id='cardGrad' x1='0%' y1='0%' x2='0%' y2='100%'>
-    <stop offset='0%' stop-color='#212b52'/>
-    <stop offset='100%' stop-color='#182040'/>
-  </linearGradient>
-  <linearGradient id='decisionGrad' x1='0%' y1='0%' x2='0%' y2='100%'>
-    <stop offset='0%' stop-color='#292a4a'/>
-    <stop offset='100%' stop-color='#1b203d'/>
+    <stop offset='0%' stop-color='#1f294e'/>
+    <stop offset='100%' stop-color='#171f3d'/>
   </linearGradient>
   <pattern id='dotGrid' width='28' height='28' patternUnits='userSpaceOnUse'>
-    <circle cx='14' cy='14' r='0.9' fill='#8ea2d8' opacity='0.14'/>
+    <circle cx='14' cy='14' r='0.85' fill='#8ea2d8' opacity='0.12'/>
   </pattern>
-  <filter id='cardShadow' x='-15%' y='-15%' width='130%' height='140%'>
-    <feDropShadow dx='0' dy='6' stdDeviation='8' flood-color='#070a18' flood-opacity='0.45'/>
-  </filter>
-  <filter id='pulseGlow' x='-100%' y='-100%' width='300%' height='300%'>
-    <feGaussianBlur stdDeviation='3.2' result='blur'/>
-    <feMerge>
-      <feMergeNode in='blur'/>
-      <feMergeNode in='SourceGraphic'/>
-    </feMerge>
-  </filter>
-  <marker id='arrowSlate' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
-    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#5e70a8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
-  </marker>
-  <marker id='arrowGold' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
-    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#f2c14e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
-  </marker>
-  <marker id='arrowBlue' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
-    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#6ea8ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
-  </marker>
-  <marker id='arrowMint' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
-    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#4fc49a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
-  </marker>
-  <marker id='arrowCoral' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
-    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#e08a5b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
-  </marker>
 </defs>
 
-<!-- Background -->
-<rect width='960' height='472' rx='18' fill='url(#bgGrad)'/>
-<rect width='960' height='472' rx='18' fill='url(#dotGrid)'/>
-<rect x='0.75' y='0.75' width='958.5' height='470.5' rx='17.25' fill='none' stroke='#ffffff' stroke-opacity='0.08' stroke-width='1.5'/>
+<!-- Canvas -->
+<rect width='960' height='492' rx='18' fill='url(#bgGrad)'/>
+<rect width='960' height='492' rx='18' fill='url(#dotGrid)'/>
+<rect x='0.75' y='0.75' width='958.5' height='490.5' rx='17.25' fill='none' stroke='#ffffff' stroke-opacity='0.08' stroke-width='1.5'/>
 
 <!-- Header -->
-<rect x='24' y='24' width='162' height='22' rx='11' fill='#4fc49a' fill-opacity='0.12' stroke='#4fc49a' stroke-opacity='0.35' stroke-width='1'/>
-<text x='105' y='38.5' font-size='10.5' font-weight='700' fill='#7ddcb9' text-anchor='middle' letter-spacing='1.0'>FOLLOW-UPS &amp; SAFETY</text>
-<text x='198' y='41' font-size='21' font-weight='700' fill='#f5f2ea' text-anchor='start'>What happens to every prompt after that</text>
-<text x='936' y='39' font-size='12' fill='#7d8cb8' text-anchor='end'>Sticky session · Read-only default · Opt-in --auto</text>
+<text x='32' y='50' font-size='22' font-weight='700' fill='#f5f2ea'>What happens to every prompt after that</text>
 
-<!-- Connectors (edge-to-edge, zero crossings) -->
-<g fill='none' stroke-linecap='round'>
-  <!-- Next prompt -> Session open? -->
-  <path d='M148,149 H176' stroke='#53659c' stroke-width='2' marker-end='url(#arrowSlate)'/>
-  <!-- Session open? -> (yes) -> Same model -->
-  <path d='M314,149 H366' stroke='#53659c' stroke-width='2' marker-end='url(#arrowSlate)'/>
-  <!-- Same model -> Change files? -->
-  <path d='M504,149 H540' stroke='#53659c' stroke-width='2' marker-end='url(#arrowSlate)'/>
-  <!-- Session open? -> (no, or /new) -> Router picks -->
-  <path d='M247,195 V272 Q247,294 269,294 H366' stroke='#f2c14e' stroke-opacity='0.65' stroke-width='2' stroke-dasharray='6 5' marker-end='url(#arrowGold)'>
-    <animate attributeName='stroke-dashoffset' from='22' to='0' dur='1.6s' repeatCount='indefinite'/>
-  </path>
-  <!-- Router picks -> merges cleanly up into Change files? -->
-  <path d='M504,294 C528,294 522,172 540,172' stroke='#53659c' stroke-width='2' marker-end='url(#arrowSlate)'/>
+<!-- Band 1: Session -->
+<text x='32' y='92' font-size='13' font-weight='700' fill='#aebce0' letter-spacing='0.9'>SESSION</text>
 
-  <!-- Change files? -> (no) -> Read-only -->
-  <path d='M678,132 C706,132 712,119 748,119' stroke='#6ea8ff' stroke-opacity='0.65' stroke-width='2' marker-end='url(#arrowBlue)'/>
-  <!-- Change files? -> (yes, default) -> Ask [y/N] -->
-  <path d='M678,164 C716,164 712,213 748,213' stroke='#4fc49a' stroke-opacity='0.75' stroke-width='2' stroke-dasharray='6 5' marker-end='url(#arrowMint)'>
-    <animate attributeName='stroke-dashoffset' from='22' to='0' dur='1.6s' repeatCount='indefinite'/>
-  </path>
-  <!-- Change files? -> (yes, auto) -> Auto-write -->
-  <path d='M611,195 V285 Q611,307 633,307 H748' stroke='#e08a5b' stroke-opacity='0.75' stroke-width='2' stroke-dasharray='6 5' marker-end='url(#arrowCoral)'>
-    <animate attributeName='stroke-dashoffset' from='22' to='0' dur='1.6s' repeatCount='indefinite'/>
-  </path>
-</g>
+<!-- Follow-ups -->
+<rect x='32' y='106' width='440' height='86' rx='14' fill='url(#cardGrad)' stroke='#354578' stroke-width='1.2'/>
+<rect x='32' y='120' width='4' height='58' rx='2' fill='#6ea8ff'/>
+<circle cx='56' cy='136' r='4.5' fill='#6ea8ff'/>
+<text x='70' y='141.5' font-size='16' font-weight='700' fill='#f5f2ea'>Follow-ups</text>
+<text x='52' y='170' font-size='14' fill='#c8d3ee'>Stay with the same model and session.</text>
 
-<!-- Animated glowing signal pulses (layered under cards so they travel cleanly along wires) -->
-<!-- Cycle 1: Follow-up -> Read-only -->
-<g filter='url(#pulseGlow)' opacity='0'>
-  <circle r='4.6' fill='#eef5ff' stroke='#6ea8ff' stroke-width='2'/>
-  <animate attributeName='opacity' values='0;1;1;0;0' keyTimes='0;0.015;0.23;0.26;1' dur='15s' repeatCount='indefinite'/>
-  <animateMotion path='M148,149 H678 C706,132 712,119 748,119' calcMode='linear' keyPoints='0;1;1' keyTimes='0;0.24;1' dur='15s' repeatCount='indefinite'/>
-</g>
-<!-- Cycle 2: New task editing files (default) -> Ask [y/N] -->
-<g filter='url(#pulseGlow)' opacity='0'>
-  <circle r='4.6' fill='#ebfff7' stroke='#4fc49a' stroke-width='2'/>
-  <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.333;0.35;0.57;0.60;1' dur='15s' repeatCount='indefinite'/>
-  <animateMotion path='M148,149 H247 V272 Q247,294 269,294 H504 C528,294 522,172 540,172 H678 C716,164 712,213 748,213' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.333;0.58;1' dur='15s' repeatCount='indefinite'/>
-</g>
-<!-- Cycle 3: Session in auto mode -> Auto-write -->
-<g filter='url(#pulseGlow)' opacity='0'>
-  <circle r='4.6' fill='#fff4eb' stroke='#e08a5b' stroke-width='2'/>
-  <animate attributeName='opacity' values='0;0;1;1;0' keyTimes='0;0.667;0.685;0.90;0.93' dur='15s' repeatCount='indefinite'/>
-  <animateMotion path='M148,149 H611 V285 Q611,307 633,307 H748' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.667;0.91;1' dur='15s' repeatCount='indefinite'/>
-</g>
+<!-- /new -->
+<rect x='488' y='106' width='440' height='86' rx='14' fill='url(#cardGrad)' stroke='#354578' stroke-width='1.2'/>
+<rect x='488' y='120' width='4' height='58' rx='2' fill='#f2c14e'/>
+<rect x='508' y='122' width='68' height='28' rx='8' fill='#f2c14e' fill-opacity='0.15' stroke='#f2c14e' stroke-opacity='0.5' stroke-width='1.1'/>
+<text x='542' y='141' font-size='14' font-weight='700' fill='#f6d47d' text-anchor='middle' font-family='Cascadia Code,Consolas,monospace'>/new</text>
+<text x='508' y='170' font-size='14' fill='#c8d3ee'>Starts over and the router picks again.</text>
 
-<!-- Branch pill labels -->
-<rect x='325' y='121' width='32' height='20' rx='10' fill='#1c2547' stroke='#4d5e94' stroke-width='1'/>
-<text x='341' y='134.5' font-size='11' font-weight='600' fill='#aebbe0' text-anchor='middle'>yes</text>
+<!-- Band 2: Three file-change modes -->
+<text x='32' y='230' font-size='13' font-weight='700' fill='#aebce0' letter-spacing='0.9'>WHEN A PROMPT WANTS TO CHANGE FILES</text>
 
-<rect x='259' y='226' width='78' height='22' rx='11' fill='#242544' stroke='#f2c14e' stroke-opacity='0.45' stroke-width='1'/>
-<text x='298' y='240.5' font-size='11' font-weight='600' fill='#f4d078' text-anchor='middle'>no, or /new</text>
+<!-- Mode 1: Read-only -->
+<rect x='32' y='244' width='288' height='148' rx='14' fill='url(#cardGrad)' stroke='#6ea8ff' stroke-opacity='0.5' stroke-width='1.3'/>
+<rect x='32' y='260' width='4' height='116' rx='2' fill='#6ea8ff'/>
+<circle cx='56' cy='274' r='5' fill='#6ea8ff'/>
+<text x='70' y='280' font-size='17' font-weight='700' fill='#f5f2ea'>Read-only</text>
+<rect x='50' y='296' width='252' height='34' rx='8' fill='#10162d' stroke='#6ea8ff' stroke-opacity='0.35' stroke-width='1.1'/>
+<text x='176' y='317.5' font-size='13' text-anchor='middle'><tspan font-family='Cascadia Code,Consolas,monospace' fill='#a1c7ff'>ask --read-only</tspan></text>
+<text x='50' y='362' font-size='14' fill='#c8d3ee'>Nothing changes on disk.</text>
 
-<rect x='696' y='96' width='30' height='20' rx='10' fill='#1c2547' stroke='#6ea8ff' stroke-opacity='0.45' stroke-width='1'/>
-<text x='711' y='109.5' font-size='11' font-weight='600' fill='#9cc4ff' text-anchor='middle'>no</text>
+<!-- Mode 2: Ask (default) -->
+<rect x='336' y='244' width='288' height='148' rx='14' fill='url(#cardGrad)' stroke='#4fc49a' stroke-opacity='0.65' stroke-width='1.5'/>
+<rect x='336' y='260' width='4' height='116' rx='2' fill='#4fc49a'/>
+<circle cx='360' cy='274' r='5' fill='#4fc49a'/>
+<text x='374' y='280' font-size='17' font-weight='700' fill='#f5f2ea'>Ask</text>
+<rect x='354' y='296' width='252' height='34' rx='8' fill='#4fc49a' fill-opacity='0.14' stroke='#4fc49a' stroke-opacity='0.5' stroke-width='1.1'/>
+<text x='480' y='317.5' font-size='13' font-weight='700' fill='#80e3be' text-anchor='middle'>default, no option needed</text>
+<text x='354' y='362' font-size='14' fill='#c8d3ee'>Asks <tspan font-family='Cascadia Code,Consolas,monospace' font-weight='700' fill='#f5f2ea'>[y/N]</tspan> first.</text>
 
-<rect x='695' y='189' width='34' height='20' rx='10' fill='#182b3a' stroke='#4fc49a' stroke-opacity='0.55' stroke-width='1'/>
-<text x='712' y='202.5' font-size='11' font-weight='600' fill='#7ddcb9' text-anchor='middle'>yes</text>
+<!-- Mode 3: Auto-write -->
+<rect x='640' y='244' width='288' height='148' rx='14' fill='url(#cardGrad)' stroke='#e08a5b' stroke-opacity='0.5' stroke-width='1.3'/>
+<rect x='640' y='260' width='4' height='116' rx='2' fill='#e08a5b'/>
+<circle cx='664' cy='274' r='5' fill='#e08a5b'/>
+<text x='678' y='280' font-size='17' font-weight='700' fill='#f5f2ea'>Auto-write</text>
+<rect x='658' y='296' width='252' height='34' rx='8' fill='#10162d' stroke='#e08a5b' stroke-opacity='0.35' stroke-width='1.1'/>
+<text x='784' y='317.5' font-size='13' text-anchor='middle'><tspan font-family='Cascadia Code,Consolas,monospace' fill='#f4b592'>--auto</tspan><tspan fill='#c8d3ee'> or </tspan><tspan font-family='Cascadia Code,Consolas,monospace' fill='#f4b592'>/auto on</tspan></text>
+<text x='658' y='362' font-size='14' fill='#c8d3ee'>Edits without asking.</text>
 
-<rect x='628' y='295' width='102' height='24' rx='12' fill='#2a2038' stroke='#e08a5b' stroke-opacity='0.55' stroke-width='1.1'/>
-<text x='679' y='311' font-size='11' font-weight='600' fill='#f2ad86' text-anchor='middle'>yes · /auto on</text>
-
-<!-- Card 1: Next prompt -->
-<g filter='url(#cardShadow)'>
-  <rect x='24' y='107' width='124' height='84' rx='14' fill='url(#cardGrad)' stroke='#425285' stroke-width='1.4'/>
-  <rect x='37' y='120' width='26' height='26' rx='8' fill='#6ea8ff' fill-opacity='0.15'/>
-  <path d='M44,128 H56 V137 H49 L45,140 V137 H44 Z' fill='none' stroke='#8cbaff' stroke-width='1.5' stroke-linejoin='round'/>
-  <text x='37' y='163' font-size='14.5' font-weight='700' fill='#f5f2ea'>Next prompt</text>
-  <text x='37' y='180' font-size='11.5' fill='#8e9cc4'>Any follow-up</text>
-</g>
-
-<!-- Decision 1: Session open? -->
-<g filter='url(#cardShadow)'>
-  <rect x='180' y='103' width='134' height='92' rx='14' fill='url(#decisionGrad)' stroke='#f2c14e' stroke-opacity='0.7' stroke-width='1.5'/>
-  <rect x='193' y='115' width='26' height='26' rx='8' fill='#f2c14e' fill-opacity='0.16'/>
-  <circle cx='206' cy='128' r='6' fill='none' stroke='#f5ce6e' stroke-width='1.5'/>
-  <path d='M206,125 V128.5 L208.5,130' fill='none' stroke='#f5ce6e' stroke-width='1.5' stroke-linecap='round'/>
-  <text x='193' y='159' font-size='14.5' font-weight='700' fill='#f8e8be'>Session open?</text>
-  <text x='193' y='177' font-size='11.5' fill='#b8a87e'>unless /new</text>
-</g>
-
-<!-- Card 2a: Same model -->
-<g filter='url(#cardShadow)'>
-  <rect x='370' y='107' width='134' height='84' rx='14' fill='url(#cardGrad)' stroke='#425285' stroke-width='1.4'/>
-  <rect x='383' y='120' width='26' height='26' rx='8' fill='#6ea8ff' fill-opacity='0.15'/>
-  <path d='M392,131 L396,127 L400,131 M396,127 V138' fill='none' stroke='#8cbaff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>
-  <text x='383' y='163' font-size='14.5' font-weight='700' fill='#f5f2ea'>Same model</text>
-  <text x='383' y='180' font-size='11.5' fill='#8e9cc4'>same session</text>
-</g>
-
-<!-- Card 2b: Router picks -->
-<g filter='url(#cardShadow)'>
-  <rect x='370' y='252' width='134' height='84' rx='14' fill='url(#cardGrad)' stroke='#c49cff' stroke-opacity='0.45' stroke-width='1.4'/>
-  <rect x='383' y='265' width='26' height='26' rx='8' fill='#c49cff' fill-opacity='0.15'/>
-  <circle cx='391' cy='278' r='2.3' fill='#d0b0ff'/>
-  <circle cx='402' cy='273' r='2.3' fill='#d0b0ff'/>
-  <circle cx='402' cy='283' r='2.3' fill='#d0b0ff'/>
-  <path d='M393,277 L400,274 M393,279 L400,282' stroke='#d0b0ff' stroke-width='1.4'/>
-  <text x='383' y='308' font-size='14.5' font-weight='700' fill='#f5f2ea'>Router picks</text>
-  <text x='383' y='325' font-size='11.5' fill='#8e9cc4'>a destination</text>
-</g>
-
-<!-- Decision 2: Change files? -->
-<g filter='url(#cardShadow)'>
-  <rect x='544' y='103' width='134' height='92' rx='14' fill='url(#decisionGrad)' stroke='#f2c14e' stroke-opacity='0.7' stroke-width='1.5'/>
-  <rect x='557' y='115' width='26' height='26' rx='8' fill='#f2c14e' fill-opacity='0.16'/>
-  <path d='M565,134 L574,125 L577,128 L568,137 L564,138 Z' fill='none' stroke='#f5ce6e' stroke-width='1.5' stroke-linejoin='round'/>
-  <text x='557' y='159' font-size='14.5' font-weight='700' fill='#f8e8be'>Change files?</text>
-  <text x='557' y='177' font-size='11.5' fill='#b8a87e'>write-intent check</text>
-</g>
-
-<!-- Outcome 1: Read-only -->
-<g filter='url(#cardShadow)'>
-  <rect x='752' y='82' width='184' height='74' rx='14' fill='url(#cardGrad)' stroke='#6ea8ff' stroke-opacity='0.55' stroke-width='1.4'/>
-  <rect x='752' y='94' width='4' height='50' rx='2' fill='#6ea8ff'/>
-  <rect x='768' y='95' width='26' height='26' rx='8' fill='#6ea8ff' fill-opacity='0.16'/>
-  <rect x='776' y='106' width='10' height='8' rx='2' fill='none' stroke='#8cbaff' stroke-width='1.5'/>
-  <path d='M778,106 V103.5 A3,3 0 0,1 784,103.5 V106' fill='none' stroke='#8cbaff' stroke-width='1.5'/>
-  <text x='803' y='113' font-size='15' font-weight='700' fill='#f5f2ea'>Read-only</text>
-  <text x='768' y='140' font-size='12' fill='#9aa8cf'>nothing changes on disk</text>
-  <rect x='751' y='81' width='186' height='76' rx='15' fill='#6ea8ff' fill-opacity='0.10' stroke='#6ea8ff' stroke-width='2.4' opacity='0'>
-    <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.22;0.25;0.31;0.333;1' dur='15s' repeatCount='indefinite'/>
-  </rect>
-</g>
-
-<!-- Outcome 2: Ask [y/N] (default) -->
-<g filter='url(#cardShadow)'>
-  <rect x='752' y='176' width='184' height='74' rx='14' fill='url(#cardGrad)' stroke='#4fc49a' stroke-opacity='0.6' stroke-width='1.4'/>
-  <rect x='752' y='188' width='4' height='50' rx='2' fill='#4fc49a'/>
-  <rect x='768' y='189' width='26' height='26' rx='8' fill='#4fc49a' fill-opacity='0.16'/>
-  <path d='M776,202 L779.5,205.5 L786.5,198' fill='none' stroke='#7ddcb9' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/>
-  <text x='803' y='207' font-size='15' font-weight='700' fill='#f5f2ea'>Ask</text>
-  <rect x='836' y='191' width='48' height='22' rx='6' fill='#4fc49a' fill-opacity='0.18' stroke='#4fc49a' stroke-opacity='0.55' stroke-width='1'/>
-  <text x='860' y='206' font-size='12' font-weight='700' fill='#82dfbe' text-anchor='middle' font-family='Cascadia Code,Consolas,monospace'>[y/N]</text>
-  <text x='768' y='234' font-size='12' fill='#9aa8cf'>default · you approve first</text>
-  <rect x='751' y='175' width='186' height='76' rx='15' fill='#4fc49a' fill-opacity='0.10' stroke='#4fc49a' stroke-width='2.4' opacity='0'>
-    <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.56;0.59;0.64;0.667;1' dur='15s' repeatCount='indefinite'/>
-  </rect>
-</g>
-
-<!-- Outcome 3: Auto-write (opt-in auto / /auto on) -->
-<g filter='url(#cardShadow)'>
-  <rect x='752' y='270' width='184' height='74' rx='14' fill='url(#cardGrad)' stroke='#e08a5b' stroke-opacity='0.6' stroke-width='1.4'/>
-  <rect x='752' y='282' width='4' height='50' rx='2' fill='#e08a5b'/>
-  <rect x='768' y='283' width='26' height='26' rx='8' fill='#e08a5b' fill-opacity='0.16'/>
-  <path d='M783,288 L776,297 H781 L779,304 L786,295 H781 Z' fill='none' stroke='#f2ad86' stroke-width='1.5' stroke-linejoin='round'/>
-  <text x='803' y='301' font-size='15' font-weight='700' fill='#f5f2ea'>Auto-write</text>
-  <text x='768' y='328' font-size='12' fill='#9aa8cf'>edits directly · you commit</text>
-  <rect x='751' y='269' width='186' height='76' rx='15' fill='#e08a5b' fill-opacity='0.10' stroke='#e08a5b' stroke-width='2.4' opacity='0'>
-    <animate attributeName='opacity' values='0;0;1;1;0' keyTimes='0;0.89;0.92;0.98;1' dur='15s' repeatCount='indefinite'/>
-  </rect>
-</g>
-
-<!-- Bottom live status bar (3 cycles × 5s = 15s) -->
-<rect x='24' y='406' width='912' height='42' rx='12' fill='#11172f' stroke='#2b3864' stroke-width='1.3'/>
-<g opacity='0'>
-  <circle cx='48' cy='427' r='4.5' fill='#6ea8ff'/>
-  <text x='64' y='432' font-size='14' fill='#f5f2ea'>Follow-up question: same model, same session</text>
-  <rect x='710' y='414' width='210' height='26' rx='13' fill='#6ea8ff' fill-opacity='0.14' stroke='#6ea8ff' stroke-opacity='0.45' stroke-width='1'/>
-  <text x='815' y='431' font-size='12.5' font-weight='600' fill='#9cc4ff' text-anchor='middle'>&#8594; Read-only · nothing on disk</text>
-  <animate attributeName='opacity' calcMode='discrete' values='1;0' keyTimes='0;0.333' dur='15s' repeatCount='indefinite'/>
-</g>
-<g opacity='0'>
-  <circle cx='48' cy='427' r='4.5' fill='#4fc49a'/>
-  <text x='64' y='432' font-size='14' fill='#f5f2ea'>New task that wants to edit files (default mode)</text>
-  <rect x='716' y='414' width='204' height='26' rx='13' fill='#4fc49a' fill-opacity='0.14' stroke='#4fc49a' stroke-opacity='0.45' stroke-width='1'/>
-  <text x='818' y='431' font-size='12.5' font-weight='600' fill='#82dfbe' text-anchor='middle'>&#8594; You decide with [y/N]</text>
-  <animate attributeName='opacity' calcMode='discrete' values='0;1;0' keyTimes='0;0.333;0.667' dur='15s' repeatCount='indefinite'/>
-</g>
-<g opacity='0'>
-  <circle cx='48' cy='427' r='4.5' fill='#e08a5b'/>
-  <text x='64' y='432' font-size='14' fill='#f5f2ea'>Opt-in auto mode (<tspan font-family='Cascadia Code,Consolas,monospace' fill='#f2ad86'>--auto</tspan> / <tspan font-family='Cascadia Code,Consolas,monospace' fill='#f2ad86'>/auto on</tspan>): normal routing, writes allowed</text>
-  <rect x='698' y='414' width='222' height='26' rx='13' fill='#e08a5b' fill-opacity='0.14' stroke='#e08a5b' stroke-opacity='0.45' stroke-width='1'/>
-  <text x='809' y='431' font-size='12.5' font-weight='600' fill='#f2ad86' text-anchor='middle'>&#8594; Auto-write · you commit</text>
-  <animate attributeName='opacity' calcMode='discrete' values='0;1' keyTimes='0;0.667' dur='15s' repeatCount='indefinite'/>
-</g>
+<!-- Band 3: Invariant across all modes -->
+<rect x='32' y='412' width='896' height='52' rx='12' fill='#1d213d' stroke='#f2c14e' stroke-opacity='0.5' stroke-width='1.3'/>
+<rect x='32' y='422' width='4' height='32' rx='2' fill='#f2c14e'/>
+<circle cx='56' cy='438' r='4.5' fill='#f2c14e'/>
+<text x='72' y='443' font-size='14.5' font-weight='600' fill='#f5f2ea'>Commit and push stay with the user in every mode.</text>
 </svg>

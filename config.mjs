@@ -7,6 +7,7 @@ export const STATE_DIR = join(homedir(), '.mognet');
 export const OLLAMA = 'http://127.0.0.1:11434';
 export const LOCAL_MODEL = 'gemma4:12b';
 export const RESERVE = 20; // percent of a quota window kept free
+export const EXPIRING = { hours: 48, left: 50 }; // a weekly window that resets this soon with this much left would go to waste
 
 // The vendor's own executable when installed in ~/.local/bin, else the name to look up in PATH.
 export const bin = (name) => {

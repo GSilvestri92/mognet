@@ -132,3 +132,57 @@ test('left reads again after five minutes, never when only the cache is wanted, 
   assert.equal(await left('agy', 'Gemini'), 40);
   assert.equal(await left('agy', 'Nothing'), null);
 });
+
+// Weekly windows as [left, hours to the reset]; `tight` adds a 5-hour window with that much left.
+function weeks(all, at = Date.now()) {
+  const rows = (group, [value, hours, tight = 90]) => [
+    { window: `${group}week`, left: value, resetsAt: Date.now() + hours * 3600000 }, { window: `${group}5 hours`, left: tight }];
+  const { claude, codex, gemini, google } = { claude: [90, 120], codex: [90, 120], gemini: [90, 120], google: [90, 120], ...all };
+  writeJson(cacheFile, { claude: { at, rows: rows('', claude) }, codex: { at, rows: rows('', codex) },
+    agy: { at, rows: [...rows('Gemini Models, ', gemini), ...rows('Claude and GPT models, ', google)] } });
+}
+
+test('weekly quota about to expire is used first', async () => {
+  picks('claude', 0.9);
+  weeks({ codex: [70, 23.5] });
+  assert.deepEqual(await route('x'), { to: 'codex', reason: 'nimble 0.90; codex resets in 24h with 70% left' });
+  weeks({ google: [50, 47] });
+  assert.equal((await route('x')).model, 'claude-sonnet-5-5-medium');
+});
+
+test('it stays when the reset is far or past, little is left, a window is short, or its own quota expires too', async () => {
+  picks('claude', 0.9);
+  for (const all of [{ codex: [90, 49] }, { codex: [90, -1] }, { codex: [49, 10] }, { codex: [90, 10, 19] }, { codex: [90, 10], claude: [60, 10] }]) {
+    weeks(all);
+    assert.equal((await route('x')).to, 'claude', JSON.stringify(all));
+  }
+});
+
+test('expiring quota never moves rules, doubts, file changes, or a prompt for Claude in the hook', async () => {
+  weeks({ codex: [90, 10], google: [90, 10] });
+  assert.equal((await route('ask codex and gemini to compare')).to, 'claude');
+  assert.equal((await route('x')).to, 'claude'); // no decision
+  picks('codex', 0.5);
+  assert.equal((await route('x')).to, 'claude');
+  picks('claude', 0.9);
+  assert.equal((await route('fix the bug in a.js')).to, 'claude');
+  assert.equal((await route('x', { write: true })).to, 'claude');
+  assert.equal((await route('x', { cached: true })).to, 'claude');
+  assert.equal((await route('x')).to, 'agy');
+});
+
+test('expiring quota moves a Gemini request to Claude but not to Codex', async () => {
+  picks('gemini', 0.9);
+  weeks({ codex: [90, 10] });
+  assert.equal((await route('x')).to, 'agy');
+  weeks({ codex: [90, 10], claude: [90, 10] });
+  assert.equal((await route('x')).to, 'claude');
+});
+
+test('when the choice is short, a fallback about to expire comes first', async () => {
+  picks('claude', 0.9);
+  weeks({ claude: [10, 100] });
+  assert.equal((await route('x')).to, 'agy');
+  weeks({ claude: [10, 100], codex: [90, 10] });
+  assert.equal((await route('x')).to, 'codex');
+});

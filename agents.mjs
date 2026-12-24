@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codexAsking, killTree } from './codex.mjs';
-import { bin, LOCAL_MODEL, OLLAMA } from './config.mjs';
+import { bin, OLLAMA } from './config.mjs';
 import { agyGrant, claudeKb, codexKb } from './kb.mjs';
+import { assertLocal, modelFor } from './models.mjs';
 
 // Model names and session ids reach a shell for Codex: nothing else than these characters.
 const modelOrId = (value) => {
@@ -119,7 +120,9 @@ export const agents = {
   },
 
   async local(prompt, s) {
-    const model = s.model ?? LOCAL_MODEL;
+    const model = s.model ?? modelFor('local');
+    if (!model) throw new Error('no local model: choose one with `mognet model local <name>`');
+    assertLocal(model);
     const history = [...(s.messages ?? []), { role: 'user', content: prompt }];
     const messages = attachFiles(history, s.cwd);
     const signal = AbortSignal.timeout(600000);

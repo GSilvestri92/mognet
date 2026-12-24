@@ -7,6 +7,7 @@ import { OLLAMA } from './config.mjs';
 import { quota, run } from './quota.mjs';
 import { hook, status, work } from './install.mjs';
 import { kb } from './kb.mjs';
+import { model, modelFor, problem } from './models.mjs';
 import { ask, chat, preview, reset, session } from './chat.mjs';
 
 const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/)[0];
@@ -58,6 +59,11 @@ async function doctor() {
   } catch {
     check(false, 'Ollama running', 'start the Ollama app');
   }
+  for (const role of ['decision', 'local']) {
+    const name = modelFor(role);
+    const why = name && await problem(role, name);
+    check(!why, `${role} model: ${name ?? 'off'}`, why);
+  }
   console.log('\nCheck by hand, no CLI reports them: Claude "extra usage", ChatGPT credits and auto top-up, agy "Use AI Credits". Keep them off.');
 }
 
@@ -88,6 +94,7 @@ const commands = {
   on: (args) => hook('on', args[0]),
   off: (args) => hook('off', args[0]),
   status: (args) => status(args[0]),
+  model: (args) => model(args[0], args[1]),
   kb: (args) => kb(args[0]),
   work: (args) => work(args[0]),
 };
@@ -95,7 +102,7 @@ const commands = {
 async function main([command = 'quota', ...args]) {
   // Own keys only: `constructor` or `toString` are not commands.
   if (!Object.hasOwn(commands, command)) {
-    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex] | kb [off|read|write] | work [on|ask|off]]');
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex] | model [decision <name> | local <name>|off] | kb [off|read|write] | work [on|ask|off]]');
     process.exit(2);
   }
   try {

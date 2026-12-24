@@ -3,10 +3,10 @@
 import { join } from 'node:path';
 import { EXPIRING, MODELS, OLLAMA, RESERVE, STATE_DIR, WORKERS, readJson, writeJson } from './config.mjs';
 import { kbTools } from './kb.mjs';
+import { assertLocal, modelFor } from './models.mjs';
 import { wantsWrite } from './permissions.mjs';
 import { quota } from './quota.mjs';
 
-const MODEL = 'nimble';
 const SURE = 0.6; // below this confidence the prompt stays with Claude
 
 const criteria = {
@@ -43,9 +43,11 @@ const COORDINATE_CLAUDE = /(?=.*\bclaude\b)(?=.*\b(?:gemini|agy)\b)/is; // the s
 const SURE_LOCAL = 0.8; // the local model is weak and sees no files: ask more before trusting it with a task
 
 async function decide(state, questions, timeout = 120000) {
+  const model = modelFor('decision');
+  assertLocal(model);
   const res = await fetch(`${OLLAMA}/v1/systemone`, {
     method: 'POST',
-    body: JSON.stringify({ model: MODEL, state, questions }),
+    body: JSON.stringify({ model, state, questions }),
     signal: AbortSignal.timeout(timeout),
   });
   const body = await res.json();
@@ -80,11 +82,12 @@ export async function classify(prompt, { sure = SURE, timeout, home = 'claude' }
     const choice = answers.to.choice === 'gemini' ? 'agy' : answers.to.choice;
     const confidence = answers.to.confidence;
     const level = levelOf(answers.level);
+    if (choice === 'local' && !modelFor('local')) return keep(level, 'rule: no local model');
     // The local model cannot read the KB.
     if (choice === 'local' && kbTools().length && /\b(kb|cartographer)\b/i.test(prompt)) return keep(level, 'rule: needs the KB');
     if (choice !== 'claude' && confidence < (choice === 'local' ? Math.max(sure, SURE_LOCAL) : sure)) return keep(level, `unsure (${choice} ${confidence.toFixed(2)})`);
-    if (choice === 'claude' && home !== 'claude') return keep(level, `${MODEL} ${confidence.toFixed(2)}`);
-    return { to: choice, level, clear: true, reason: `${MODEL} ${confidence.toFixed(2)}` };
+    if (choice === 'claude' && home !== 'claude') return keep(level, `${modelFor('decision')} ${confidence.toFixed(2)}`);
+    return { to: choice, level, clear: true, reason: `${modelFor('decision')} ${confidence.toFixed(2)}` };
   } catch (e) {
     return keep('normal', `no decision: ${e.message}`);
   }

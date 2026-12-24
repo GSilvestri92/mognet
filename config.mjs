@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path';
 
 export const STATE_DIR = join(homedir(), '.mognet');
 export const OLLAMA = 'http://127.0.0.1:11434';
+// Used until the user chooses others with `mognet model`.
 export const LOCAL_MODEL = 'gemma4:12b';
+export const DECISION_MODEL = 'nimble';
 export const RESERVE = 20; // percent of a quota window kept free
 // The model for each difficulty, so that the strongest and costliest only get what needs them. `agyClaude`: Claude in agy.
 export const MODELS = {

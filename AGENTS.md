@@ -13,6 +13,7 @@ Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md]
 - `permissions.mjs`: write consent
 - `state.mjs`: saved conversations per folder
 - `route.mjs`: destination choice and private-text detection
+- `models.mjs`: which Ollama models decide and answer (`mognet model`)
 - `quota.mjs`: quota checks through vendor CLIs
 - `kb.mjs`: optional Cartographer KB, off by default
 - `hook.mjs`: the prompt hook, common to every program it runs in

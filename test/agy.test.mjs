@@ -39,7 +39,7 @@ childProcess.spawn = (command, args) => {
     const line = [command, ...args].join(' ');
     appendFileSync(${JSON.stringify(log)}, JSON.stringify({ line, prompt }) + '\\n');
     if (process.env.FAKE_FAIL) { child.stderr.end('it broke'); return setImmediate(() => child.emit('close', 3)); }
-    child.stdout.end(line.startsWith('codex') ? '{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says **perché**"}}' : JSON.stringify({ result: 'claude says so', session_id: 'c1' }));
+    child.stdout.end(line.startsWith('codex') ? '{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says **perché**"}}' : JSON.stringify({ type: 'result', result: 'claude says so', session_id: 'c1' }));
     child.stdout.on('end', () => child.emit('close', 0));
   });
   return child;

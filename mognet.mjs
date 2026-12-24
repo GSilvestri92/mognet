@@ -9,6 +9,7 @@ import { hook, status, work } from './install.mjs';
 import { kb } from './kb.mjs';
 import { model, modelFor, problem } from './models.mjs';
 import { ask, chat, preview, reset, session } from './chat.mjs';
+import { watch } from './activity.mjs';
 
 const firstLine = (text) => String(text ?? '').trim().split(/\r?\n/)[0];
 
@@ -90,6 +91,7 @@ const commands = {
   chat: (args) => chat(args),
   route: (args) => preview(args.join(' ')),
   session: () => session(),
+  watch,
   new: () => reset(),
   on: (args) => hook('on', args[0]),
   off: (args) => hook('off', args[0]),
@@ -102,7 +104,7 @@ const commands = {
 async function main([command = 'quota', ...args]) {
   // Own keys only: `constructor` or `toString` are not commands.
   if (!Object.hasOwn(commands, command)) {
-    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on|off|status [claude|codex|agy] | model [decision <name> | local <name>|off] | kb [off|read|write] | work [on|ask|off]]');
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | watch | new | on|off|status [claude|codex|agy] | model [decision <name> | local <name>|off] | kb [off|read|write] | work [on|ask|off]]');
     process.exit(2);
   }
   try {

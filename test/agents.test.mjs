@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
 import childProcess from 'node:child_process';
+import { once } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 
 const home = mkdtempSync(join(tmpdir(), 'mognet-agents-'));
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -16,6 +18,7 @@ globalThis.fetch = async () => { throw new Error('no network in tests'); };
 // Replace spawn before the agents import it, including on failure paths.
 let child;
 let killed;
+const spawn = childProcess.spawn;
 childProcess.spawn = () => {
   child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 123,
@@ -25,7 +28,7 @@ childProcess.spawn = () => {
 };
 childProcess.execFileSync = (...args) => { killed = args; };
 syncBuiltinESMExports();
-const { agents } = await import('../agents.mjs');
+const { agents, runAgent } = await import('../agents.mjs');
 const { LOCAL_MODEL, OLLAMA } = await import('../config.mjs');
 
 test('Codex skips broken lines and decodes a split UTF-8 character in the final answer', async () => {
@@ -45,6 +48,61 @@ test('early stdin closure reports the UTF-8 child error instead of EPIPE', async
   for (const byte of Buffer.from('già chiuso')) child.stderr.write(Buffer.from([byte]));
   child.emit('close', 1);
   await assert.rejects(result, /già chiuso/);
+});
+
+test('agent activity is available before the answer and contains only status labels', async () => {
+  const cases = [
+    ['claude', { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: 'private' }] } },
+      'Using Read', { type: 'result', result: 'answer', session_id: 'id' }],
+    ['agy', { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'run_command', tool_info: { parameters: 'private' } } },
+      'Using run_command', { event: 'result', result: { status: 'SUCCESS', response: 'answer', conversation_id: 'id' } }],
+    ['codex', { type: 'item.started', item: { type: 'command_execution', command: 'private' } },
+      'Running a command', { type: 'item.completed', item: { type: 'agent_message', text: 'answer' } }],
+  ];
+  const activity = join(home, '.mognet', 'activity');
+  for (const [name, event, action, result] of cases) {
+    const pending = runAgent(name, 'private prompt', { cwd: home, model: 'test-model' });
+    const file = readdirSync(activity).find((file) => file.endsWith('.json'));
+    const snapshot = () => readFileSync(join(activity, file), 'utf8');
+    const line = JSON.stringify(event) + '\r\n';
+    child.stdout.write(line.slice(0, 10));
+    child.stdout.write(line.slice(10));
+    assert.ok(snapshot().includes(action));
+    assert.doesNotMatch(snapshot(), /private|Finished/);
+    child.stdout.write(JSON.stringify(result));
+    child.emit('close', 0);
+    assert.equal(await pending, 'answer');
+    assert.match(snapshot(), /Finished/);
+    assert.doesNotMatch(snapshot(), /"answer"/);
+    rmSync(join(activity, file));
+  }
+});
+
+test('watch reads ongoing turns from a separate process and filters by folder', { timeout: 5000 }, async (t) => {
+  const command = fileURLToPath(new URL('../mognet.mjs', import.meta.url));
+  const monitor = spawn(process.execPath, [command, 'watch'], { cwd: home, windowsHide: true });
+  t.after(() => monitor.kill());
+  monitor.stdout.setEncoding('utf8');
+  await once(monitor.stdout, 'data');
+  const other = runAgent('claude', 'private', { cwd: join(home, 'elsewhere'), model: 'elsewhere' }, { timeout: 3000 });
+  const otherChild = child;
+  const answer = runAgent('codex', 'private', { cwd: home, model: 'test-model' }, { timeout: 3000 });
+  const turn = child;
+  // Keep the fake processes alive independently until the watcher has seen the update.
+  const settled = Promise.allSettled([other, answer]);
+  turn.stdout.write('{"type":"item.started","item":{"type":"command_execution","command":"private"}}\n');
+  let output = '';
+  for await (const chunk of monitor.stdout) {
+    output += chunk;
+    if (output.includes('Running a command')) break;
+  }
+  assert.match(output, /codex \/ test-model.*Running a command/);
+  assert.doesNotMatch(output, /private|elsewhere|Finished/);
+  otherChild.stdout.write('{"type":"result","result":"ok"}\n');
+  otherChild.emit('close', 0);
+  turn.stdout.write('{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n');
+  turn.emit('close', 0);
+  assert.deepEqual(await settled, [{ status: 'fulfilled', value: 'ok' }, { status: 'fulfilled', value: 'ok' }]);
 });
 
 test('Codex timeout stops the Windows process tree after 15 minutes', async (t) => {

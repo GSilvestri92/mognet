@@ -104,9 +104,11 @@ test('answers reach Codex one at a time, "always" holds for the same command, an
   const s = { cwd: folder, model: 'm', effort: 'high' };
   const replies = ['always', 'no', 'once', 'no'];
   const seen = [];
+  const activity = [];
   const approve = async (q) => { seen.push(q.text); return replies.shift(); };
-  assert.equal(await codexAsking('npm test|npm test|node x|git push|git push', s, { approve }), 'accept accept decline accept decline');
+  assert.equal(await codexAsking('npm test|npm test|node x|git push|git push', s, { approve, onProgress: (event) => activity.push(event) }), 'accept accept decline accept decline');
   assert.deepEqual(seen, ['npm test', 'node x', 'git push', 'git push']);
+  assert.deepEqual(activity, Array.from({ length: 4 }, () => ['Waiting for your approval', 'Approval answered']).flat());
   assert.equal(s.id, 't1');
   const start = sent().find((m) => m.method === 'thread/start').params;
   assert.deepEqual([start.approvalPolicy, start.approvalsReviewer, start.sandbox, start.model], ['untrusted', 'user', 'workspace-write', 'm']);

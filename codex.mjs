@@ -1,6 +1,7 @@
 // One Codex turn that stops for approval, through `codex app-server`: JSON lines on stdin and stdout.
 // `codex exec` cannot do this: it refuses whatever would need an answer.
 import { execFileSync, spawn } from 'node:child_process';
+import { codexActivity } from './activity.mjs';
 import { ask, question } from './approve.mjs';
 import { codexKb } from './kb.mjs';
 
@@ -15,7 +16,7 @@ export function killTree(child) {
   child.kill('SIGKILL');
 }
 
-export function codexAsking(prompt, s, { timeout = 900000, approve = ask } = {}) {
+export function codexAsking(prompt, s, { timeout = 900000, approve = ask, onProgress } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(`codex app-server${codexKb()}`, [], { cwd: s.cwd, shell: true, windowsHide: true, env: { ...process.env, MOGNET_CHILD: '1' } });
     const window = new AbortController();
@@ -54,12 +55,18 @@ export function codexAsking(prompt, s, { timeout = 900000, approve = ask } = {})
       const q = question(m, changes.get(m.params.itemId), s.cwd);
       if (!q || (q.key && s.allowed?.includes(q.key))) return 'accept';
       if (result) return 'decline';
+      onProgress?.('Waiting for your approval');
       const reply = await approve({ ...q, folder: s.cwd }, { signal: window.signal });
+      if (!result) onProgress?.('Approval answered');
       if (reply === 'always' && q.key) s.allowed = [...(s.allowed ?? []), q.key].slice(-50);
       return reply === 'once' || reply === 'always' ? 'accept' : 'decline';
     }
 
     function receive(m) {
+      if (!result && ['item/started', 'item/completed'].includes(m.method)) {
+        const action = codexActivity(m.params?.item);
+        if (action) onProgress?.(m.method === 'item/started' ? action : `Completed: ${action.toLowerCase()}`);
+      }
       if (m.method && m.id !== undefined) {
         if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(m.method)) {
           asked = asked.then(() => decide(m)).catch(() => 'decline').then((decision) => send({ id: m.id, result: { decision } }));

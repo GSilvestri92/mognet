@@ -49,7 +49,9 @@ test('quota about to expire is used first, and under 20% nobody checks', async (
 test('the checker is read-only, starts clean and sees the request and the answer', async () => {
   await check(exchange('claude', { id: 'old', write: true, model: 'opus' }));
   const { prompt, ...session } = calls[0];
-  assert.deepEqual(session, { name: 'codex', cwd: home, write: false });
+  assert.deepEqual(session, { name: 'codex', cwd: home, write: false, model: 'gpt-6.2-sol', effort: 'medium' });
+  await check(exchange('claude', { level: 'hard' }));
+  assert.equal(calls[1].model, 'gpt-6.3-astra');
   assert.match(prompt, /<request>\nwhy\?\n<\/request>[^]*<answer>\nbecause\n<\/answer>/);
 });
 
@@ -99,6 +101,6 @@ test('--check runs after the answer is saved, and its failure does not lose it',
   assert.deepEqual(Object.keys(load(process.cwd()).sessions), ['claude']);
   reply = (name) => (name === 'codex' ? 'PROBLEMS\n- wrong' : 'the answer');
   await turn('why?', { check: true });
-  assert.match(out.join('\n'), /checked by codex ---\nPROBLEMS/);
+  assert.match(out.join('\n'), /checked by codex \/ gpt-6\.2-sol ---\nPROBLEMS/);
   assert.equal(load(process.cwd()).current, 'claude');
 });

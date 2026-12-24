@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
+import { LEVELS, RESERVE, STATE_DIR, readJson, writeJson } from './config.mjs';
 import { harnesses } from './harness.mjs';
 
 const LARGE = 150000; // tokens of context; warned again every time it grows by as much
@@ -55,7 +55,7 @@ async function delegate({ home, label, ignore, named, work }, typed, cwd, sessio
   if (target && /\[Image\b/.test(prompt)) return { block: `Not sent: mognet cannot pass images to ${name[1]}.` };
   if (!forced && !target && ignore.test(prompt)) return {};
   if (!session.to && (forced || (answered && !target))) return {};
-  const [{ isPrivate, route, takeOver }, { risks, wantsWrite }] = await Promise.all([import('./route.mjs'), import('./permissions.mjs')]);
+  const [{ classifyLevel, isPrivate, left, route, sized, takeOver }, { risks, wantsWrite }] = await Promise.all([import('./route.mjs'), import('./permissions.mjs')]);
   const secret = isPrivate(prompt);
   // `mognet work on` or `work ask` is the consent to write. Without git nothing could be undone, so there it does not count.
   const mode = work ? readJson(join(STATE_DIR, 'config.json'), {})?.work : 'off';
@@ -74,16 +74,24 @@ async function delegate({ home, label, ignore, named, work }, typed, cwd, sessio
     return { context };
   };
   if (forced) return back();
-  let write = mayWork && Boolean(session.s?.write) && (!only || session.to === only);
-  const moved = !target && !write && !secret && wantsWrite(prompt);
-  const worker = moved && mayWork ? await takeOver({ cached: true, only }) : null;
-  if (moved && !worker) return back();
+  const switching = Boolean(target) && target !== session.to;
+  let write = mayWork && !switching && Boolean(session.s?.write) && (!only || session.to === only);
+  const moved = !write && !secret && wantsWrite(prompt);
+  const level = (moved && mayWork) || (switching && target !== 'local') ? await classifyLevel(prompt, { timeout: 20000 }) : 'normal';
+  let worker = null;
+  if (moved && mayWork && !target) worker = await takeOver(level, { cached: true, only });
+  // The consent to write is for when Claude is short of quota: for the agent the user names too.
+  else if (moved && mayWork && target !== 'local' && (!only || target === only)) {
+    const spare = await left('claude', '', { cached: true });
+    if (spare !== null && spare < RESERVE) worker = { to: target, ...sized(target, level) };
+  }
+  if (moved && !worker && !target) return back();
   if (secret && session.to && session.to !== 'local' && target !== 'local') return { block: `Not sent: this looks private, and the conversation is with ${session.to}. Start with "${home}:" to send it to ${label}, or use a new session to keep it local.` };
 
   let { to, s } = session;
   let reason = 'same conversation';
   let past = !session.hidden && session.last && { text: earlier() };
-  if (target && target !== to) {
+  if (switching) {
     // Another model than the current one was named: it gets the last exchange, and only that.
     if (!to) {
       const last = exchange();
@@ -95,10 +103,13 @@ async function delegate({ home, label, ignore, named, work }, typed, cwd, sessio
       return { block: `Not sent: ${secret ? 'this' : 'the last exchange'} looks private, and ${name[1]} is a cloud model. Start with "local:" to ask the local model, or use a new session.` };
     }
     to = target;
-    s = { cwd };
+    s = { cwd, ...sized(target, level) };
+    write = Boolean(worker);
     reason = 'you named it';
   } else if (worker) {
-    s = { ...(to === worker.to ? s : { cwd }), model: worker.model, effort: worker.effort };
+    // A follow-up looks easier than the work it belongs to: the open conversation never gets a weaker model.
+    const weaker = to === worker.to && LEVELS.indexOf(worker.level) <= LEVELS.indexOf(s.level);
+    s = { ...(to === worker.to ? s : { cwd }), ...(!weaker && { model: worker.model, effort: worker.effort, level: worker.level }) };
     to = worker.to;
     write = true;
     reason = 'work on files; claude is short of quota';
@@ -107,7 +118,7 @@ async function delegate({ home, label, ignore, named, work }, typed, cwd, sessio
     if (picked.to === home) return {};
     ({ to, reason } = picked);
     write = Boolean(picked.write);
-    s = { cwd, model: picked.model, effort: picked.effort };
+    s = { cwd, model: picked.model, effort: picked.effort, level: picked.level };
   }
   // A new conversation, or one whose id was lost when it stopped, starts from the last exchange.
   const request = past && !s.id ? `${past.text}\n\nThe request now:\n${prompt}` : prompt;
@@ -131,7 +142,7 @@ async function delegate({ home, label, ignore, named, work }, typed, cwd, sessio
     // It had started and may have changed files: the home agent must not begin the same work on top of it.
     // agy names its conversation only at the end; a failure to start it at all is a system call's.
     if (write && (to === 'agy' ? !e.syscall : s.id)) {
-      Object.assign(session, { to, s, last: { prompt: prompt.slice(0, 4000), answer: 'Interrupted: files may be partly changed.' } });
+      Object.assign(session, { to, s, last: { prompt: prompt.slice(0, 4000), answer: 'Interrupted: files may be partly changed.' }, hidden: session.hidden || past?.hidden });
       return { block: `${to} stopped before finishing: ${e.message.slice(0, 500)}\n\n[mognet: files may be partly changed, so ${label} was not started. Write "continue" to resume ${to}, or start with "${home}:" to ask ${label}.]` };
     }
     if (target) return { block: `${to} failed: ${e.message.slice(0, 500)}\n\n[mognet: ${label} was not asked either, because you named ${name[1]}. Try again, or start with "${home}:" to ask ${label}.]` };

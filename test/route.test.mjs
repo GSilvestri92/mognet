@@ -21,7 +21,7 @@ const { STATE_DIR, writeJson } = await import('../config.mjs');
 const cacheFile = join(STATE_DIR, 'quota.json');
 let read;
 for (const who of Object.keys(quota)) quota[who] = async () => { read.push(who); throw new Error('no CLI in tests'); };
-const picks = (choice, confidence, noul = 0) => { answers = { to: { choice, confidence }, simple: { noul } }; };
+const picks = (choice, confidence, level = 'normal', sure = 0.9) => { answers = { to: { choice, confidence }, level: { choice: level, confidence: sure } }; };
 function quotas({ claude, codex, gemini, google }, at = Date.now()) {
   const row = (window, value) => (value === undefined ? [] : [{ window, left: value }]);
   writeJson(cacheFile, {
@@ -80,13 +80,26 @@ test('a new task is suggested from 0.85', async () => {
   assert.equal(await isNewTask('a', 'b'), true);
 });
 
-test('a simple request gets a small model or low effort', async () => {
-  picks('claude', 0.9, 0.7);
-  assert.equal((await route('x')).model, 'haiku');
-  picks('codex', 0.9, 0.7);
-  assert.equal((await route('x')).effort, 'low');
-  picks('codex', 0.9, 0.69);
-  assert.equal((await route('x')).effort, undefined);
+test('the difficulty chooses the model, and a doubtful one counts as normal', async () => {
+  for (const [who, level, sure, model, effort] of [
+    ['claude', 'simple', 0.9, 'haiku'], ['claude', 'normal', 0.9, 'sonnet'], ['claude', 'hard', 0.6, 'opus'], ['claude', 'hard', 0.59, 'sonnet'],
+    ['codex', 'simple', 0.9, 'gpt-6-luna', 'medium'], ['codex', 'simple', 0.59, 'gpt-6.2-sol', 'medium'], ['codex', 'hard', 0.9, 'gpt-6.3-astra', 'high'],
+    ['gemini', 'simple', 0.9, 'gemini-4-hydrogen-low'], ['gemini', 'normal', 0.9, 'gemini-4-neon-medium'], ['gemini', 'hard', 0.9, 'gemini-4-carbon-high'],
+    ['local', 'hard', 0.9, undefined]]) {
+    picks(who, 0.9, level, sure);
+    const got = await route('x');
+    assert.deepEqual([got.model, got.effort], [model, effort], `${who} ${level} ${sure}`);
+  }
+});
+
+test('the difficulty holds when quota moves the request', async () => {
+  picks('claude', 0.9, 'hard');
+  quotas({ claude: 5, codex: 90, gemini: 0, google: 50 });
+  assert.equal((await route('x')).model, 'claude-opus-5-5-medium');
+  quotas({ claude: 5, codex: 90, gemini: 0, google: 5 });
+  assert.equal((await route('x')).model, 'gpt-6.3-astra');
+  picks('claude', 0.9, 'simple');
+  assert.equal((await route('x', { work: true })).model, 'gpt-6-luna');
 });
 
 test('the reserve is 20%: at 20 the choice stays, at 19 it moves', async () => {
@@ -100,7 +113,7 @@ test('the reserve is 20%: at 20 the choice stays, at 19 it moves', async () => {
 test('Claude short of quota falls back to Claude Sonnet in agy, then to Codex', async () => {
   picks('claude', 0.9);
   quotas({ claude: 5, codex: 90, gemini: 0, google: 50 });
-  assert.deepEqual(await route('x'), { to: 'agy', model: 'claude-sonnet-5-5-medium', reason: 'nimble 0.90; claude has 5% left' });
+  assert.deepEqual(await route('x'), { to: 'agy', model: 'claude-sonnet-5-5-medium', level: 'normal', reason: 'nimble 0.90; claude has 5% left' });
   quotas({ claude: 5, codex: 90, gemini: 90, google: 10 });
   assert.equal((await route('x')).to, 'codex');
 });
@@ -145,7 +158,7 @@ function weeks(all, at = Date.now()) {
 test('weekly quota about to expire is used first', async () => {
   picks('claude', 0.9);
   weeks({ codex: [70, 23.5] });
-  assert.deepEqual(await route('x'), { to: 'codex', reason: 'nimble 0.90; codex resets in 24h with 70% left' });
+  assert.deepEqual(await route('x'), { to: 'codex', model: 'gpt-6.2-sol', effort: 'medium', level: 'normal', reason: 'nimble 0.90; codex resets in 24h with 70% left' });
   weeks({ google: [50, 47] });
   assert.equal((await route('x')).model, 'claude-sonnet-5-5-medium');
 });

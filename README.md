@@ -21,6 +21,17 @@ It takes its name from the moogles' mail network in Final Fantasy IX: every requ
 
 <img src="assets/routing.svg" alt="Three checks in order (fixed rules, the local decision model nimble, quota), then one of four destinations: Claude, Codex, Gemini through agy, or the local model" width="100%">
 
+The model depends on how hard the request looks, on whichever subscription it goes to:
+
+| | Simple | Normal | Hard |
+|---|---|---|---|
+| Claude | Haiku | Sonnet | Opus |
+| Codex | GPT-6 Luna | GPT-6.2 Sol | GPT-6.3 Astra |
+| Gemini (`agy`) | Hydrogen | Neon | Carbon |
+| Claude in `agy`, as a fallback | Sonnet, low effort | Sonnet | Opus |
+
+A doubtful difficulty counts as normal. `--model` overrides the choice, and the table is `MODELS` in [config.mjs](config.mjs).
+
 The router runs once, on the first prompt of a conversation. Follow-ups stay with the same model and session.
 
 <img src="assets/conversation.svg" alt="Follow-ups stay with the same model and session, /new starts over. For file changes: read-only, ask [y/N] (the default) or auto-write. Commit and push stay with the user" width="100%">
@@ -128,7 +139,8 @@ With the hook on, the first prompt of each new session is routed before Claude, 
 
 - Codex skips the hook until you approve it: type `/hooks` in Codex and trust it.
 - Start a prompt with `claude:` in Claude Code, or `codex:` in Codex, to keep it there.
-- In Codex, start a prompt with `claude:`, `gemini:` or `local:` to ask that model at any point. It also gets the last question and answer.
+- To choose who answers, at any point, start a prompt with `gemini:` (or `agy:`) or `local:`, with `codex:` in Claude Code, or with `claude:` in Codex. That model also gets the last question and answer, and follow-ups go there too.
+- A prompt that stays where you typed it is answered by the model of that session: the hook cannot change it.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
 - `mognet off`, or `mognet off codex`, removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
 

@@ -38,20 +38,43 @@ function claudeTranscript(path) {
   return { answered: length > buffer.length, size: 0 };
 }
 
+// Claude's last final answer and the request before it. Tool results, subagents and Claude Code's own texts are not requests.
+function claudeExchange(path) {
+  let prompt;
+  let last = null;
+  for (const line of ends(path).text.split('\n')) {
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const { type, isMeta, isSidechain, message } = entry ?? {};
+    if (isMeta || isSidechain || !['user', 'assistant'].includes(type)) continue;
+    const content = typeof message?.content === 'string' ? [{ type: 'text', text: message.content }] : message?.content;
+    if (!Array.isArray(content)) continue;
+    const said = content.filter((c) => c?.type === 'text').map((c) => c.text).join('\n').trim();
+    if (type === 'user' && said) prompt = said;
+    if (type === 'assistant' && message.stop_reason === 'end_turn' && said && prompt) last = { prompt, answer: said };
+  }
+  return last;
+}
+
 const claude = {
   home: 'claude',
   label: 'Claude',
   // Commands, pasted images and turns that Claude Code starts by itself.
   ignore: /^[/!#<]|\[Image\b/,
+  named: /^(codex|gemini|agy|local):\s+(?=\S)/i, // the space tells it from an address such as local:8080
   work: true,
   quotaHint: (left, others) => `The user's Claude quota is at ${left}% (other destinations: ${others}). For self-contained work, consider the delegate-models skill and say so briefly.`,
-  read: (input) => ({
-    // People type here. Scripts (`claude -p`, the SDK) expect Claude's own answer. One started from inside a
-    // session inherits its entry point, but Claude Code marks it as not attended.
-    attended: ['cli', 'claude-desktop', 'claude-vscode'].includes(process.env.CLAUDE_CODE_ENTRYPOINT)
-      && process.env.CLAUDE_CODE_SESSION_ATTENDED !== '0',
-    ...claudeTranscript(input.transcript_path),
-  }),
+  read(input) {
+    const seen = claudeTranscript(input.transcript_path);
+    return {
+      // People type here. Scripts (`claude -p`, the SDK) expect Claude's own answer. One started from inside a
+      // session inherits its entry point, but Claude Code marks it as not attended.
+      attended: ['cli', 'claude-desktop', 'claude-vscode'].includes(process.env.CLAUDE_CODE_ENTRYPOINT)
+        && process.env.CLAUDE_CODE_SESSION_ATTENDED !== '0',
+      ...seen,
+      exchange: () => (seen.answered ? claudeExchange(input.transcript_path) : undefined),
+    };
+  },
   write,
 };
 
@@ -127,7 +150,7 @@ const codex = {
   label: 'Codex',
   // As above, and prompts that name a Codex skill ($name) or plugin.
   ignore: /^[/!#<]|\[Image\b|(?:^|[\s[])\$[a-z]|\]\(plugin:/,
-  // The space tells it from an address such as local:8080.
+  // As above.
   named: /^(claude|gemini|agy|local):\s+(?=\S)/i,
   work: false,
   read(input, session) {

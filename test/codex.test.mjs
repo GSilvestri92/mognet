@@ -42,7 +42,7 @@ globalThis.fetch = async (url) => {
     return { ok: true, json: async () => ({ message: { role: 'assistant', content: 'local answer' } }) };
   }
   if (!process.env.FAKE_CHOICE) throw new Error('no decision model');
-  return { ok: true, json: async () => ({ answers: { to: { choice: process.env.FAKE_CHOICE, confidence: Number(process.env.FAKE_SURE ?? 0.9) }, simple: { noul: 0 } } }) };
+  return { ok: true, json: async () => ({ answers: { to: { choice: process.env.FAKE_CHOICE, confidence: Number(process.env.FAKE_SURE ?? 0.9) }, level: { choice: process.env.FAKE_LEVEL ?? 'normal', confidence: 0.9 } } }) };
 };
 `);
 const quota = (codex, claude = 80, gemini = 90, sonnet = 90) => writeFileSync(join(state, 'quota.json'), JSON.stringify({
@@ -79,7 +79,7 @@ test('a first prompt that fits Gemini is blocked with its answer, read-only', ()
   assert.deepEqual(Object.keys(out), ['decision', 'reason', 'systemMessage']);
   assert.equal(out.decision, 'block');
   assert.equal(out.systemMessage, '\x1b[1mGemini answered, through mognet. Nothing went wrong.\x1b[0m\n\nagy says so\n');
-  assert.match(out.reason, /^\[mognet: agy - nimble 0\.90\. Read-only.*start with "codex:" to ask Codex\.\]$/);
+  assert.match(out.reason, /^\[mognet: agy \/ gemini-4-neon-medium - nimble 0\.90\. Read-only.*start with "codex:" to ask Codex\.\]$/);
   assert.match(calls()[0].args, /"deny":\["write_file\(\*\)","command\(\*\)"\]/);
 });
 
@@ -99,7 +99,7 @@ test('when Codex is short of quota Claude answers a review, but project work and
   quota(10);
   const out = send('review this', { FAKE_CHOICE: 'codex' });
   assert.match(out.systemMessage, /^\S+Claude answered, .*\n\nclaude says perché\n$/);
-  assert.match(out.reason, /^\[mognet: claude - nimble 0\.90; codex has 10% left/);
+  assert.match(out.reason, /^\[mognet: claude \/ sonnet - nimble 0\.90; codex has 10% left/);
   assert.equal(calls()[0].command, 'claude');
   assert.match(calls()[0].args, /--permission-mode default .*--tools Read,Glob,Grep,WebSearch,WebFetch --allowedTools WebSearch,WebFetch(?!,)/);
   assert.equal(calls()[0].prompt, 'review this');
@@ -193,7 +193,8 @@ test('naming a model sends it the prompt with Codex\'s last exchange, even in th
 });
 
 test('a named model is asked on the first prompt too, read-only, without the router', () => {
-  send('claude: fix the bug in calc.js', { FAKE_CHOICE: 'codex' });
+  send('claude: fix the bug in calc.js', { FAKE_CHOICE: 'codex', FAKE_LEVEL: 'hard' });
+  assert.match(calls()[0].args, /--model opus/);
   assert.equal(calls()[0].prompt, 'fix the bug in calc.js');
   assert.doesNotMatch(calls()[0].args, /Edit|acceptEdits/);
   forget();
@@ -235,7 +236,7 @@ test('outside the terminal the answer is plain text in the reason', () => {
   written({ source: 'vscode', originator: 'codex_vscode' });
   const out = send('search the web');
   assert.deepEqual(Object.keys(out), ['decision', 'reason']);
-  assert.match(out.reason, /^agy says so\n\n\[mognet: agy/);
+  assert.match(out.reason, /^agy says so\n\n\[mognet: agy \/ gemini/);
 });
 
 test('commands, images, skills and plugins are not routed', () => {

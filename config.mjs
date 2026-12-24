@@ -7,12 +7,21 @@ export const STATE_DIR = join(homedir(), '.mognet');
 export const OLLAMA = 'http://127.0.0.1:11434';
 export const LOCAL_MODEL = 'gemma4:12b';
 export const RESERVE = 20; // percent of a quota window kept free
+// The model for each difficulty, so that the strongest and costliest only get what needs them. `agyClaude`: Claude in agy.
+export const MODELS = {
+  claude: { simple: { model: 'haiku' }, normal: { model: 'sonnet' }, hard: { model: 'opus' } },
+  codex: {
+    simple: { model: 'gpt-6-luna', effort: 'medium' },
+    normal: { model: 'gpt-6.2-sol', effort: 'medium' },
+    hard: { model: 'gpt-6.3-astra', effort: 'high' },
+  },
+  agy: { simple: { model: 'gemini-4-hydrogen-low' }, normal: { model: 'gemini-4-neon-medium' }, hard: { model: 'gemini-4-carbon-high' } },
+  agyClaude: { simple: { model: 'claude-sonnet-5-5-low' }, normal: { model: 'claude-sonnet-5-5-medium' }, hard: { model: 'claude-opus-5-5-medium' } },
+  local: { simple: {}, normal: {}, hard: {} },
+};
+export const LEVELS = ['simple', 'normal', 'hard'];
 // Who takes over work on files when Claude is short of quota, in this order. `group`: whose quota in agy.
-export const WORKERS = [
-  { to: 'codex', group: '', model: 'gpt-6.3-astra', effort: 'high' },
-  { to: 'agy', group: 'Gemini', model: 'gemini-4-neon-high' },
-  { to: 'agy', group: 'Claude', model: 'claude-sonnet-5-5-high' },
-];
+export const WORKERS = [{ to: 'codex', group: '' }, { to: 'agy', group: 'Gemini' }, { to: 'agy', group: 'Claude' }];
 export const EXPIRING = { hours: 48, left: 50 }; // a weekly window that resets this soon with this much left would go to waste
 
 // The vendor's own executable when installed in ~/.local/bin, else the name to look up in PATH.

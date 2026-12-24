@@ -4,7 +4,7 @@ import { agents } from './agents.mjs';
 import { check } from './check.mjs';
 import { RESERVE } from './config.mjs';
 import { resolveWrite, wantsWrite } from './permissions.mjs';
-import { isNewTask, isPrivate, left, route } from './route.mjs';
+import { classifyLevel, isNewTask, isPrivate, left, route, sized } from './route.mjs';
 import { forget, load, save } from './state.mjs';
 
 function label(name, s, auto = false) {
@@ -32,7 +32,7 @@ export async function turn(prompt, options = {}, confirm) {
     // The local model cannot edit files; a private request stays there all the same.
     if (name === 'local' && !isPrivate(prompt) && (options.write || (auto && wantsWrite(prompt)))) {
       name = 'claude';
-      picked = { reason: 'writing needs an agent' };
+      picked = { ...sized('claude', picked.level), reason: 'writing needs an agent' };
     }
     console.error(`[router: ${label(name, picked, auto)} - ${picked.reason}]`);
   }
@@ -40,8 +40,13 @@ export async function turn(prompt, options = {}, confirm) {
   if (name !== 'local' && isPrivate(prompt) && !await confirm?.(`This looks private. Send it to ${name}? [y/N] `)) {
     throw new Error('nothing sent: private text needs confirmation');
   }
-  const s = { model: picked.model, effort: picked.effort, ...state.sessions[name], cwd };
-  if (options.model) s.model = options.model;
+  // A destination named by the user still gets the model that fits the request.
+  if (!state.sessions[name] && !options.model && !picked.level && name !== 'local') picked = sized(name, await classifyLevel(prompt));
+  const s = { model: picked.model, effort: picked.effort, level: picked.level, ...state.sessions[name], cwd };
+  if (options.model && options.model !== s.model) {
+    s.model = options.model;
+    delete s.effort; // it was chosen for the other model
+  }
   if (options.full) s.full = true;
   const effective = await resolveWrite({ name, prompt, s, options, auto, confirm });
   // An automatic grant expires with auto mode. Explicit grants remain.

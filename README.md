@@ -81,7 +81,7 @@ When `on`, prompts can be sent to OpenAI (Codex) and Google (`agy`) without aski
 
 Starting a prompt with `claude: <prompt>` sends it to Claude, which gets the last exchange as context and keeps the session. Any request to change files does the same. Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
 
-If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. The hook uses the same agents as `ask` and `chat`, so the same Cartographer KB rules apply. It still warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context. `MOGNET_HOOK=off` disables the hook for one shell.
+If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. It still warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context. `MOGNET_HOOK=off` disables the hook for one shell.
 
 ## Automatic routing
 
@@ -95,8 +95,6 @@ node mognet.mjs route "<prompt>"
 2. `nimble` chooses. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
 3. A simple request gets Haiku, or low effort.
 4. A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see [RULES.md](RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, mognet stops.
-
-Claude, Codex and agy read and write the Cartographer KB when a request needs it (connected with `cartographer connect --agents codex,antigravity`); the local model does not. What they read goes to that vendor. Headless calls may write pages and log entries without asking; deleting, moving, `concept_batch` (because it can delete pages), secrets and artifacts are not granted. Each write is a commit in the KB.
 
 Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. On a follow-up that looks like a different task, a line suggests `/new`.
 
@@ -116,7 +114,7 @@ Unknown options are errors; `--` ends the options. `session` lists the current f
 
 ## Writing files
 
-A conversation is read-only until the user allows writing (the KB is the exception, see above). When a prompt looks like a request to change files, mognet asks before calling the model; the answer holds for that folder's conversation until `new`, `/write off` or `--read-only`.
+A conversation is read-only until the user allows writing (an [optional KB](#optional-cartographer-kb) set to `write` is the exception). When a prompt looks like a request to change files, mognet asks before calling the model; the answer holds for that folder's conversation until `new`, `/write off` or `--read-only`.
 
 ```powershell
 node mognet.mjs ask --write "fix the bug in calc.js"
@@ -131,6 +129,30 @@ To allow file edits without prompting each time, opt in with `--auto` (in `ask` 
 | Claude | refused | only with `--full` and the user's own permissions |
 | agy | refused | refused |
 | Codex | **possible**: seen on this PC with the `unelevated` Windows sandbox | run by Codex |
+
+## Optional: Cartographer KB
+
+[Cartographer](https://github.com/BeppeTemp/cartographer) is a shared, git-backed wiki maintained by AI agents. mognet does not need it. If you use it, Claude, Codex and agy can consult it when called through mognet. Off is the default.
+
+Connect it once:
+
+```powershell
+cartographer connect --agents codex,antigravity
+```
+
+Then choose what the agents may do:
+
+```powershell
+node mognet.mjs kb read
+```
+
+| | Granted without asking |
+|---|---|
+| `kb off` | nothing |
+| `kb read` | search and read pages |
+| `kb write` | also create and edit pages and add log entries; each write is a commit in the KB |
+
+Deleting, moving, secrets and changes to artifacts are never granted. What an agent reads goes to its vendor. The local model has no access. `kb` alone shows the setting, which is saved in `~/.mognet/config.json` and applies to `ask`, `chat` and the hook.
 
 ## Requirements
 

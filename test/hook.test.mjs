@@ -1,6 +1,6 @@
 // The hook runs as Claude Code runs it: a child process, with a fake Codex CLI and a stubbed local server.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,7 @@ mkdirSync(state);
 writeFileSync(join(home, 'codex.mjs'), `
 import { appendFileSync, readFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2).join(' '), prompt: readFileSync(0, 'utf8') }) + '\\n');
+if (process.env.FAKE_STOP) { console.log('{"type":"thread.started","thread_id":"t1"}'); console.error('codex stopped'); process.exit(3); }
 if (process.env.FAKE_FAIL) { console.error('codex broke'); process.exit(3); }
 console.log('{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says perché"}}');
 `);
@@ -34,10 +35,10 @@ globalThis.fetch = async (url) => {
 };
 `);
 const at = () => Date.now();
-const quota = (claude) => writeFileSync(join(state, 'quota.json'), JSON.stringify({
+const quota = (claude, codex = 80, gemini = 0, sonnet = 0) => writeFileSync(join(state, 'quota.json'), JSON.stringify({
   claude: { at: at(), rows: [{ window: 'session', left: claude }] },
-  codex: { at: at(), rows: [{ window: '5 hours', left: 80 }] },
-  agy: { at: at(), rows: [{ window: 'Gemini Models', left: 0 }, { window: 'Claude and GPT models', left: 0 }] },
+  codex: { at: at(), rows: [{ window: '5 hours', left: codex }] },
+  agy: { at: at(), rows: [{ window: 'Gemini Models', left: gemini }, { window: 'Claude and GPT models', left: sonnet }] },
 }));
 const answered = (tokens, extra = {}) => writeFileSync(transcript, JSON.stringify({ ...extra, message: { usage: { input_tokens: tokens } } }) + '\n');
 
@@ -54,7 +55,8 @@ function send(prompt, env = {}, input) {
 const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
 
 beforeEach(() => {
-  for (const file of [log, transcript, join(state, 'hook.json')]) rmSync(file, { force: true });
+  for (const file of [log, transcript, join(state, 'hook.json'), join(state, 'config.json')]) rmSync(file, { force: true });
+  rmSync(join(home, '.git'), { recursive: true, force: true });
   quota(90);
 });
 
@@ -167,4 +169,83 @@ test('only the last 50 sessions are remembered', () => {
   const kept = Object.keys(JSON.parse(readFileSync(join(state, 'hook.json'), 'utf8')).sessions);
   assert.equal(kept.length, 50);
   assert.ok(kept.includes('s1') && !kept.includes('old10') && kept.includes('old11'));
+});
+
+// Consent to work, a git repository, and git itself in the PATH of the hook.
+const git = process.platform === 'win32' ? join(execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/)[0], '..') : '/usr/bin';
+const PATH = `${home};${process.env.SystemRoot}\\System32;${git}`;
+function allowWork() {
+  writeFileSync(join(state, 'config.json'), '{"work":"on"}');
+  execFileSync('git', ['init', '-q', home]);
+}
+
+test('with consent and Claude short of quota, Codex does its work with writing and the strong model', () => {
+  allowWork();
+  quota(16);
+  // Not recognised as a change to files: the router alone names Claude.
+  const out = send('make the game ready for production', { FAKE_CHOICE: 'claude', PATH });
+  assert.match(out.reason, /claude has 16% left\. It could edit files and run commands/);
+  assert.match(calls()[0].args, /-s workspace-write .*model=gpt-6\.3-astra .*model_reasoning_effort=high/);
+  assert.match(calls()[0].prompt, /Do not push/);
+  assert.equal(send('fix the bug in calc.js', { PATH }).decision, 'block');
+  assert.match(calls()[1].args, /exec resume .*sandbox_mode=workspace-write.* t1 -/);
+});
+
+test('a read-only Codex conversation gains writing when a change is asked for', () => {
+  allowWork();
+  quota(16);
+  send('review this repository', { PATH });
+  assert.match(calls()[0].args, /-s read-only/);
+  send('fix the bug in calc.js', { PATH });
+  assert.match(calls()[1].args, /exec resume .*sandbox_mode=workspace-write/);
+});
+
+test('Codex never writes without consent, outside git, or while Claude has quota', () => {
+  quota(16);
+  assert.equal(send('fix the bug in calc.js', { PATH }).decision, undefined);
+  writeFileSync(join(state, 'config.json'), '{"work":"on"}');
+  assert.equal(send('fix the bug in calc.js', { PATH }).decision, undefined);
+  allowWork();
+  quota(20);
+  assert.equal(send('fix the bug in calc.js', { PATH }), null);
+  assert.equal(calls().length, 0);
+});
+
+test('withdrawn consent takes writing away from an open conversation', () => {
+  allowWork();
+  quota(16);
+  send('fix the bug in calc.js', { PATH });
+  writeFileSync(join(state, 'config.json'), '{"work":"off"}');
+  send('and the tests?', { PATH });
+  assert.match(calls()[1].args, /sandbox_mode=read-only/);
+});
+
+test('work that stops halfway is not started again by Claude, and can be resumed', () => {
+  allowWork();
+  quota(16);
+  const out = send('fix the bug in calc.js', { PATH, FAKE_STOP: '1' });
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /partly changed/);
+  send('continue', { PATH });
+  assert.match(calls()[1].args, /exec resume .* t1 -/);
+});
+
+test('agy takes over only when Codex is short too, and Claude keeps the work when nobody is left', async () => {
+  const cache = join(state, 'quota.json');
+  const script = `import { takeOver } from ${JSON.stringify(new URL('../route.mjs', import.meta.url).href)}; console.log(JSON.stringify(await takeOver({ cached: true })))`;
+  const chosen = (...left) => {
+    quota(...left);
+    assert.ok(existsSync(cache));
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+    return JSON.parse(r.stdout);
+  };
+  assert.equal(chosen(16, 20, 90, 90).to, 'codex');
+  assert.deepEqual(chosen(16, 19, 20, 90), { to: 'agy', model: 'gemini-4-neon-high' });
+  assert.deepEqual(chosen(16, 19, 19, 20), { to: 'agy', model: 'claude-sonnet-5-5-high' });
+  assert.equal(chosen(16, 19, 19, 19), null);
+  assert.equal(chosen(20, 90, 90, 90), null);
+  allowWork();
+  quota(16, 19, 19, 19);
+  assert.equal(send('make the game ready for production', { FAKE_CHOICE: 'claude', PATH }).decision, undefined);
+  assert.equal(calls().length, 0);
 });

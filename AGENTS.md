@@ -13,7 +13,7 @@ Read first: [README.md](README.md), [RULES.md](RULES.md), [docs/measurements.md]
 - `route.mjs`: destination choice and private-text detection
 - `quota.mjs`: quota checks through vendor CLIs
 - `kb.mjs`: optional Cartographer KB, off by default
-- `hook.mjs` + `install.mjs`: Claude Code hook and `on`/`off`/`status`
+- `hook.mjs` + `install.mjs`: Claude Code hook and `on`/`off`/`status`/`work`
 - `config.mjs`: shared constants and atomic JSON files
 
 ## Invariants

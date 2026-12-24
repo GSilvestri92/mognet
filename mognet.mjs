@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OLLAMA } from './config.mjs';
 import { quota, run } from './quota.mjs';
-import { hook } from './install.mjs';
+import { hook, work } from './install.mjs';
 import { kb } from './kb.mjs';
 import { ask, chat, preview, reset, session } from './chat.mjs';
 
@@ -89,12 +89,13 @@ const commands = {
   off: () => hook('off'),
   status: () => hook(),
   kb: (args) => kb(args[0]),
+  work: (args) => work(args[0]),
 };
 
 async function main([command = 'quota', ...args]) {
   // Own keys only: `constructor` or `toString` are not commands.
   if (!Object.hasOwn(commands, command)) {
-    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on | off | status | kb [off|read|write]]');
+    console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto|--read-only] | ask ... | route "<prompt>" | session | new | on | off | status | kb [off|read|write] | work [on|off]]');
     process.exit(2);
   }
   try {

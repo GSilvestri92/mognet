@@ -43,9 +43,11 @@ export const codexKb = () => kbTools().map((t) => ` -c mcp_servers.cartographer.
 // agy: plan mode would refuse KB writes, so local files and commands are denied by rule instead. Without
 // that rule headless agy writes anywhere without asking. To write, `--sandbox` turns every write that is not
 // allowed into a refusal, and only `folder` is allowed. The grant lasts for the call and is never saved.
-export const agyGrant = (folder) => [...(folder ? ['--sandbox'] : []), '--settings', JSON.stringify({
+// `commands` lets it run them too, which can write anywhere. No rule keeps out only
+// `git push`: agy compares a denied command whole, so any other arguments pass.
+export const agyGrant = (folder, commands = false) => [...(folder ? ['--sandbox'] : []), '--settings', JSON.stringify({
   permissions: {
-    allow: [...kbTools().map((t) => `mcp(cartographer/${t})`), ...(folder ? [`write_file(${folder})`] : [])],
-    deny: folder ? ['command(*)'] : ['write_file(*)', 'command(*)'],
+    allow: [...kbTools().map((t) => `mcp(cartographer/${t})`), ...(folder ? [`write_file(${folder})`] : []), ...(folder && commands ? ['command(*)'] : [])],
+    deny: folder ? (commands ? [] : ['command(*)']) : ['write_file(*)', 'command(*)'],
   },
 })];

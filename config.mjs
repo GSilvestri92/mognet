@@ -26,13 +26,26 @@ export function readJson(file, fallback) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; }
 }
 
+// On Windows another process that holds the target open for a moment, such as an antivirus, makes the rename fail.
+const WAITS = [5, 10, 20, 40, 80, 160, 320]; // milliseconds
+function rename(from, to) {
+  for (let i = 0; ; i++) {
+    try {
+      return renameSync(from, to);
+    } catch (e) {
+      if (i === WAITS.length || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, WAITS[i]);
+    }
+  }
+}
+
 // Written aside and renamed: an interrupted write never leaves half a file.
 export function writeJson(file, value, indent) {
   mkdirSync(dirname(file), { recursive: true });
   const partial = `${file}.${process.pid}.tmp`;
   try {
     writeFileSync(partial, JSON.stringify(value, null, indent) + '\n');
-    renameSync(partial, file);
+    rename(partial, file);
   } finally {
     rmSync(partial, { force: true }); // it may hold private text
   }

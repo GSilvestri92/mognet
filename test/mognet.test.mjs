@@ -15,7 +15,7 @@ process.env.HOME = process.env.USERPROFILE = temp;
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
 const { classify, isNewTask } = await import('../route.mjs');
-const { wantsWrite, risks } = await import('../chat.mjs');
+const { wantsWrite, risks, parse, resolveWrite, setAuto, reset } = await import('../chat.mjs');
 const { agyGrant, claudeKb, codexKb } = await import('../kb.mjs');
 
 test('private text stays local without asking any model', async () => {
@@ -71,4 +71,74 @@ test('on and off only add and remove the hook', () => {
 test('the hook never blocks a prompt', () => {
   const out = execFileSync(process.execPath, [join(root, 'hook.mjs')], { input: 'not json', encoding: 'utf8' });
   assert.equal(out, '');
+});
+
+test('auto mode flag parses and allows edits without prompting while keeping read-only and local safe', async () => {
+  assert.deepEqual(parse(['--auto', '--to', 'claude', 'fix', 'calc.js']), {
+    options: { auto: true, to: 'claude' },
+    prompt: 'fix calc.js',
+  });
+
+  let asked = false;
+  const confirm = async () => ((asked = true), true);
+
+  // Auto mode grants write without calling confirm, even on risky cwds or Codex.
+  assert.equal(await resolveWrite({ name: 'claude', prompt: 'fix the bug in calc.js', s: { cwd: temp }, auto: true, cwdRisks: ['the branch is main'], confirm }), true);
+  assert.equal(await resolveWrite({ name: 'codex', prompt: 'do it', s: { cwd: temp }, auto: true, cwdRisks: ['the branch is main'], confirm }), true);
+  assert.equal(asked, false);
+
+  // --read-only always overrides auto mode, and local never writes.
+  assert.equal(await resolveWrite({ name: 'claude', prompt: 'fix the bug in calc.js', s: { cwd: temp, write: true }, options: { readOnly: true }, auto: true, cwdRisks: [], confirm }), false);
+  assert.equal(await resolveWrite({ name: 'local', prompt: 'summarize this confidential note', s: { cwd: temp }, auto: true, cwdRisks: [], confirm }), false);
+
+  // Without auto mode, write-intent still asks for confirmation.
+  assert.equal(await resolveWrite({ name: 'claude', prompt: 'fix the bug in calc.js', s: { cwd: temp }, auto: false, cwdRisks: [], confirm }), true);
+  assert.equal(asked, true);
+});
+
+test('setAuto toggles persisted auto state and updates open sessions, reset clears it', () => {
+  const statePath = join(temp, '.mognet', 'session.json');
+  mkdirSync(join(temp, '.mognet'), { recursive: true });
+  writeFileSync(statePath, JSON.stringify({
+    current: 'claude',
+    sessions: { claude: { id: 'c1', cwd: temp, write: false }, local: { id: 'local', cwd: temp, write: false } },
+  }));
+
+  setAuto(true);
+  let saved = JSON.parse(readFileSync(statePath, 'utf8'));
+  assert.equal(saved.auto, true);
+  assert.equal(saved.sessions.claude.write, true);
+  assert.equal(saved.sessions.local.write, false);
+
+  setAuto(false);
+  saved = JSON.parse(readFileSync(statePath, 'utf8'));
+  assert.equal(saved.auto, false);
+  assert.equal(saved.sessions.claude.write, false);
+
+  setAuto(true);
+  reset();
+  saved = JSON.parse(readFileSync(statePath, 'utf8'));
+  assert.equal(saved.auto, undefined);
+  assert.deepEqual(saved.sessions, {});
+});
+
+test('chat --auto and /auto on|off work interactively without calling any model', () => {
+  const statePath = join(temp, '.mognet', 'session.json');
+  const runChat = (args, input) => execFileSync(process.execPath, [join(root, 'mognet.mjs'), 'chat', ...args], {
+    input,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  runChat(['--auto'], '/exit\n');
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).auto, true);
+
+  runChat([], '/auto off\n/exit\n');
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).auto, false);
+
+  runChat([], '/auto on\n/exit\n');
+  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).auto, true);
+
+  const sessionOut = execFileSync(process.execPath, [join(root, 'mognet.mjs'), 'session'], { encoding: 'utf8' });
+  assert.match(sessionOut, /auto mode: on/);
 });

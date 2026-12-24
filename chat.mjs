@@ -116,24 +116,45 @@ const save = (state) => {
   mkdirSync(stateDir, { recursive: true });
   writeFileSync(stateFile, JSON.stringify(state, null, 1));
 };
-const label = (name, s) => [name, s.model, s.effort && `effort ${s.effort}`, s.write && 'can edit files'].filter(Boolean).join(' / ');
-const usage = 'usage: node mognet.mjs ask [--new] [--full] [--write|--read-only] [--to claude|codex|agy|local] [--model <name>] "<prompt>"';
+const label = (name, s, auto = false) => [name, s.model, s.effort && `effort ${s.effort}`, s.write && (auto ? 'auto-write' : 'can edit files')].filter(Boolean).join(' / ');
+const usage = 'usage: node mognet.mjs ask [--new] [--full] [--auto|--write|--read-only] [--to claude|codex|agy|local] [--model <name>] "<prompt>"';
+
+// Decides whether the agent may edit files on this turn, asking the user only when needed.
+export async function resolveWrite({ name, prompt, s, options = {}, auto = false, cwdRisks = risks(s.cwd), confirm }) {
+  if (name === 'local') {
+    if (options.write) throw new Error('the local model cannot edit files');
+    return false;
+  }
+  if (options.readOnly) return false;
+  if (s.write) return true;
+  if (auto) return true;
+  if (!options.write && !wantsWrite(prompt)) return false;
+  const found = [...cwdRisks];
+  // Seen on this PC: Codex's Windows sandbox does not keep its writes inside the folder.
+  if (name === 'codex') found.push('Codex can also write outside this folder');
+  const warning = found.length ? ` Note: ${found.join('; ')}.` : '';
+  const allowed = (options.write && !found.some((f) => !f.startsWith('Codex'))) || Boolean(await confirm?.(`Let ${name} edit files in ${s.cwd}?${warning} [y/N] `));
+  if (!allowed && options.write) throw new Error(`nothing sent: writing was not allowed.${warning}`);
+  if (!allowed) console.error(confirm ? '[read-only: the files stay as they are]' : '[read-only: add --write to let it edit files]');
+  return allowed;
+}
 
 // One turn: the open conversation goes on; with none, or with --new, the router chooses.
 // `confirm` asks the user a yes/no question; without it nobody can be asked.
 async function turn(prompt, options = {}, confirm) {
   const state = options.new ? { sessions: {} } : load();
+  const auto = options.readOnly ? false : Boolean(options.auto ?? state.auto);
   let name = options.to ?? state.current;
   let picked = {};
   if (!name) {
     picked = await route(prompt);
     name = picked.to;
     // The local model cannot edit files; a private request stays there all the same.
-    if (name === 'local' && options.write && picked.reason !== 'rule: private words') {
+    if (name === 'local' && (options.write || (auto && wantsWrite(prompt))) && picked.reason !== 'rule: private words') {
       name = 'claude';
       picked = { reason: 'writing needs an agent' };
     }
-    console.error(`[router: ${label(name, picked)} - ${picked.reason}]`);
+    console.error(`[router: ${label(name, picked, auto)} - ${picked.reason}]`);
   }
   if (!Object.hasOwn(agents, name)) throw new Error(usage);
   // A copy: a failed turn must not change the saved conversation.
@@ -141,17 +162,8 @@ async function turn(prompt, options = {}, confirm) {
   if (options.model) s.model = options.model;
   if (options.full) s.full = true;
   if (options.readOnly) s.write = false;
-  if (name === 'local' && options.write) throw new Error('the local model cannot edit files');
-  // Writing is asked for once per conversation, before the model is called.
-  if (name !== 'local' && !s.write && !options.readOnly && (options.write || wantsWrite(prompt))) {
-    const found = risks(s.cwd);
-    // Seen on this PC: Codex's Windows sandbox does not keep its writes inside the folder.
-    if (name === 'codex') found.push('Codex can also write outside this folder');
-    const warning = found.length ? ` Note: ${found.join('; ')}.` : '';
-    s.write = (options.write && !found.some((f) => !f.startsWith('Codex'))) || Boolean(await confirm?.(`Let ${name} edit files in ${s.cwd}?${warning} [y/N] `));
-    if (!s.write && options.write) throw new Error(`nothing sent: writing was not allowed.${warning}`);
-    if (!s.write) console.error(confirm ? '[read-only: the files stay as they are]' : '[read-only: add --write to let it edit files]');
-  }
+  // Writing is asked for once per conversation, before the model is called, unless auto mode is on.
+  s.write = await resolveWrite({ name, prompt, s, options, auto, confirm });
   if (s.id && name !== 'local') {
     const spare = await left(name, name === 'agy' ? (s.model?.startsWith('claude') ? 'Claude' : 'Gemini') : '');
     if (spare !== null && spare < 20) console.error(`[${name} has ${spare}% left: "new" would send the next task elsewhere]`);
@@ -161,18 +173,19 @@ async function turn(prompt, options = {}, confirm) {
   s.first ??= prompt.slice(0, 1000);
   s.last = prompt.slice(0, 1000);
   state.current = name;
+  state.auto = auto;
   state.sessions[name] = s;
   save(state);
   console.log(answer);
-  console.error(`\n[${label(name, s)}]`);
+  console.error(`\n[${label(name, s, auto)}]`);
 }
 
-function parse(argv) {
+export function parse(argv) {
   const options = {};
   const words = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--to' || argv[i] === '--model') options[argv[i].slice(2)] = argv[++i];
-    else if (['--new', '--full', '--write'].includes(argv[i])) options[argv[i].slice(2)] = true;
+    else if (['--new', '--full', '--write', '--auto'].includes(argv[i])) options[argv[i].slice(2)] = true;
     else if (argv[i] === '--read-only') options.readOnly = true;
     else words.push(argv[i]);
   }
@@ -200,14 +213,29 @@ function setWrite(value) {
   const s = state.sessions[state.current];
   if (!s || state.current === 'local') return console.error('no open conversation that can edit files');
   s.write = value;
+  if (!value) state.auto = false;
   save(state);
-  console.error(`[${label(state.current, s)}${value ? '' : ' / read-only'}]`);
+  console.error(`[${label(state.current, s, state.auto)}${value ? '' : ' / read-only'}]`);
 }
 
-// Interactive loop: type, read, type again. /new, /to <name> [prompt], /exit.
-export async function chat() {
+// Toggles opt-in auto mode: normal routing/sticky sessions, file edits allowed without prompting.
+export function setAuto(value) {
+  const state = load();
+  state.auto = Boolean(value);
+  for (const [name, s] of Object.entries(state.sessions)) {
+    if (name !== 'local') s.write = state.auto;
+  }
+  save(state);
+  const current = state.sessions[state.current];
+  console.error(`[auto mode: ${state.auto ? 'on' : 'off'}${current ? ` / ${label(state.current, current, state.auto)}` : ''}]`);
+}
+
+// Interactive loop: type, read, type again. /new, /to <name> [prompt], /write on|off, /auto on|off, /exit.
+export async function chat(argv = []) {
+  const { options } = parse(argv);
+  if (options.auto) setAuto(true);
   const lines = createInterface({ input: process.stdin, output: process.stderr, prompt: '> ' });
-  console.error('/new starts over, /to <claude|codex|agy|local> <prompt> forces a destination, /write on|off, /exit leaves.');
+  console.error('/new starts over, /to <claude|codex|agy|local> <prompt> forces a destination, /write on|off, /auto on|off, /exit leaves.');
   let closed = false;
   lines.on('close', () => (closed = true));
   lines.prompt();
@@ -224,6 +252,7 @@ export async function chat() {
       if (first === '/exit') break;
       else if (first === '/new') reset();
       else if (first === '/write') setWrite(rest[0] !== 'off');
+      else if (first === '/auto') setAuto(rest[0] !== 'off');
       else if (first === '/to') await turn(rest.slice(1).join(' '), { to: rest[0] }, confirm);
       else if (first) await turn(next.value.trim(), {}, confirm);
     } catch (e) {
@@ -241,11 +270,12 @@ export async function preview(prompt) {
 }
 
 export function session() {
-  const { current, sessions } = load();
+  const { current, auto, sessions } = load();
+  if (auto) console.log('auto mode: on');
   if (!Object.keys(sessions).length) return console.log('no open conversation');
   const open = { claude: 'claude --resume', codex: 'codex.cmd resume', agy: 'agy.cmd --conversation' };
   for (const [name, s] of Object.entries(sessions)) {
-    console.log(`${name === current ? '*' : ' '} ${label(name, s)}  in ${s.cwd}${open[name] ? `\n    open it: ${open[name]} ${s.id}` : ''}`);
+    console.log(`${name === current ? '*' : ' '} ${label(name, s, auto)}  in ${s.cwd}${open[name] ? `\n    open it: ${open[name]} ${s.id}` : ''}`);
   }
 }
 

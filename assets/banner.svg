@@ -1,0 +1,226 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 250' width='960' height='250' role='img' aria-label='mognet: a moogle courier delivering requests to Claude, Codex, Gemini and a local model' font-family='Inter,Segoe UI,system-ui,-apple-system,Helvetica,Arial,sans-serif'>
+<title>mognet: a moogle courier delivering requests to Claude, Codex, Gemini and a local model</title>
+<defs>
+  <linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
+    <stop offset='0%' stop-color='#0e1429'/>
+    <stop offset='55%' stop-color='#151d3b'/>
+    <stop offset='100%' stop-color='#101730'/>
+  </linearGradient>
+  <radialGradient id='moogleHalo' cx='50%' cy='50%' r='50%'>
+    <stop offset='0%' stop-color='#324680' stop-opacity='0.58'/>
+    <stop offset='65%' stop-color='#1f2c56' stop-opacity='0.2'/>
+    <stop offset='100%' stop-color='#141a33' stop-opacity='0'/>
+  </radialGradient>
+  <radialGradient id='skyGlow' cx='50%' cy='50%' r='50%'>
+    <stop offset='0%' stop-color='#6ea8ff' stop-opacity='0.14'/>
+    <stop offset='100%' stop-color='#141a33' stop-opacity='0'/>
+  </radialGradient>
+  <radialGradient id='pomGlow' cx='50%' cy='50%' r='50%'>
+    <stop offset='0%' stop-color='#ff6b57' stop-opacity='0.45'/>
+    <stop offset='100%' stop-color='#e34234' stop-opacity='0'/>
+  </radialGradient>
+  <linearGradient id='titleGrad' x1='0%' y1='0%' x2='0%' y2='100%'>
+    <stop offset='0%' stop-color='#fffdf8'/>
+    <stop offset='100%' stop-color='#e5dcc8'/>
+  </linearGradient>
+  <filter id='softGlow' x='-60%' y='-60%' width='220%' height='220%'>
+    <feGaussianBlur stdDeviation='3.5' result='blur'/>
+    <feMerge>
+      <feMergeNode in='blur'/>
+      <feMergeNode in='SourceGraphic'/>
+    </feMerge>
+  </filter>
+  <pattern id='starDots' width='40' height='40' patternUnits='userSpaceOnUse'>
+    <circle cx='20' cy='20' r='0.75' fill='#8ea2d8' opacity='0.14'/>
+  </pattern>
+</defs>
+
+<!-- Canvas -->
+<rect width='960' height='250' rx='18' fill='url(#bgGrad)'/>
+<rect width='960' height='250' rx='18' fill='url(#starDots)'/>
+<rect x='0.75' y='0.75' width='958.5' height='248.5' rx='17.25' fill='none' stroke='#ffffff' stroke-opacity='0.08' stroke-width='1.5'/>
+
+<!-- Ambient glows -->
+<circle cx='152' cy='136' r='112' fill='url(#moogleHalo)'/>
+<circle cx='820' cy='72' r='165' fill='url(#skyGlow)'/>
+
+<!-- Twinkling night sky stars -->
+<g fill='#f4efe2'>
+  <circle cx='42' cy='46' r='1.3' opacity='.5'><animate attributeName='opacity' values='.15;.85;.15' dur='3.2s' repeatCount='indefinite'/></circle>
+  <circle cx='88' cy='198' r='1.1' opacity='.4'><animate attributeName='opacity' values='.1;.7;.1' dur='4.4s' repeatCount='indefinite'/></circle>
+  <circle cx='252' cy='40' r='1.5' opacity='.5'><animate attributeName='opacity' values='.2;.9;.2' dur='2.8s' repeatCount='indefinite'/></circle>
+  <circle cx='348' cy='28' r='1.2' opacity='.4'><animate attributeName='opacity' values='.15;.75;.15' dur='3.8s' repeatCount='indefinite'/></circle>
+  <circle cx='492' cy='38' r='1.6' opacity='.5'><animate attributeName='opacity' values='.2;.85;.2' dur='3.0s' repeatCount='indefinite'/></circle>
+  <circle cx='638' cy='26' r='1.2' opacity='.4'><animate attributeName='opacity' values='.1;.75;.1' dur='4.2s' repeatCount='indefinite'/></circle>
+  <circle cx='742' cy='42' r='1.4' opacity='.5'><animate attributeName='opacity' values='.15;.85;.15' dur='2.6s' repeatCount='indefinite'/></circle>
+  <circle cx='912' cy='36' r='1.5' opacity='.5'><animate attributeName='opacity' values='.2;.9;.2' dur='3.6s' repeatCount='indefinite'/></circle>
+  <circle cx='886' cy='158' r='1.2' opacity='.4'><animate attributeName='opacity' values='.15;.75;.15' dur='4.0s' repeatCount='indefinite'/></circle>
+  <circle cx='834' cy='214' r='1.4' opacity='.4'><animate attributeName='opacity' values='.1;.8;.1' dur='3.4s' repeatCount='indefinite'/></circle>
+  <circle cx='278' cy='212' r='1.1' opacity='.35'><animate attributeName='opacity' values='.1;.65;.1' dur='4.6s' repeatCount='indefinite'/></circle>
+</g>
+
+<!-- Subtle curved courier flight arcs across the upper-right sky -->
+<g fill='none' stroke-width='1.5' stroke-dasharray='4 6' stroke-linecap='round'>
+  <path d='M244,132 C380,18 650,14 868,54' stroke='#e08a5b' opacity='0.22'/>
+  <path d='M244,132 C388,28 650,28 842,76' stroke='#4fc49a' opacity='0.20'/>
+  <path d='M244,132 C396,42 648,44 892,94' stroke='#6ea8ff' opacity='0.20'/>
+  <path d='M244,132 C404,56 646,60 818,108' stroke='#c49cff' opacity='0.20'/>
+</g>
+
+<!-- Destination constellation beacons in upper-right sky -->
+<g>
+  <circle cx='868' cy='54' r='3.5' fill='#e08a5b' opacity='0.75'/>
+  <circle cx='868' cy='54' r='8' fill='#e08a5b' opacity='0.12'><animate attributeName='r' values='7;13;7' dur='6.4s' keyTimes='0;0.18;1' repeatCount='indefinite'/><animate attributeName='opacity' values='0.1;0.45;0.1' dur='6.4s' keyTimes='0;0.18;1' repeatCount='indefinite'/></circle>
+
+  <circle cx='842' cy='76' r='3.5' fill='#4fc49a' opacity='0.75'/>
+  <circle cx='842' cy='76' r='8' fill='#4fc49a' opacity='0.12'><animate attributeName='r' values='7;7;13;7' dur='6.4s' keyTimes='0;0.25;0.43;1' repeatCount='indefinite'/><animate attributeName='opacity' values='0.1;0.1;0.45;0.1' dur='6.4s' keyTimes='0;0.25;0.43;1' repeatCount='indefinite'/></circle>
+
+  <circle cx='892' cy='94' r='3.5' fill='#6ea8ff' opacity='0.75'/>
+  <circle cx='892' cy='94' r='8' fill='#6ea8ff' opacity='0.12'><animate attributeName='r' values='7;7;13;7' dur='6.4s' keyTimes='0;0.50;0.68;1' repeatCount='indefinite'/><animate attributeName='opacity' values='0.1;0.1;0.45;0.1' dur='6.4s' keyTimes='0;0.50;0.68;1' repeatCount='indefinite'/></circle>
+
+  <circle cx='818' cy='108' r='3.5' fill='#c49cff' opacity='0.75'/>
+  <circle cx='818' cy='108' r='8' fill='#c49cff' opacity='0.12'><animate attributeName='r' values='7;7;13;7' dur='6.4s' keyTimes='0;0.75;0.93;1' repeatCount='indefinite'/><animate attributeName='opacity' values='0.1;0.1;0.45;0.1' dur='6.4s' keyTimes='0;0.75;0.93;1' repeatCount='indefinite'/></circle>
+</g>
+
+<!-- Stylized FFIX Moogle Courier (matching assets/icon.png) -->
+<g transform='translate(148,140) scale(0.98)'>
+  <g stroke-linejoin='round' stroke-linecap='round'>
+    <animateTransform attributeName='transform' type='translate' values='0 0;0 -6;0 0' dur='2.6s' repeatCount='indefinite'/>
+    <!-- Bat wing -->
+    <g>
+      <animateTransform attributeName='transform' type='rotate' values='0 -26 14;-10 -26 14;3 -26 14;0 -26 14' dur='1.6s' repeatCount='indefinite'/>
+      <path d='M-24,12 C-42,-10 -68,-16 -88,-6 C-72,2 -66,12 -64,23 C-55,18 -46,19 -40,26 C-34,21 -28,22 -22,25 Z' fill='#9e4b6a' stroke='#3a2520' stroke-width='3'/>
+      <path d='M-24,12 C-44,-6 -68,-11 -84,-5 C-68,-3 -50,6 -40,22 C-34,17 -28,18 -22,23 Z' fill='#853b57' opacity='0.55'/>
+      <path d='M-32,10 C-48,2 -62,3 -64,20 M-30,14 C-38,12 -43,17 -41,24' fill='none' stroke='#3a2520' stroke-width='2.2'/>
+    </g>
+    <!-- Envelopes tucked in satchel -->
+    <g transform='translate(-38,40) rotate(-18)'>
+      <rect x='-13' y='-9' width='26' height='18' rx='2' fill='#f8f0dc' stroke='#3a2520' stroke-width='2.5'/>
+      <path d='M-12,-8 L0,2 L12,-8' fill='none' stroke='#3a2520' stroke-width='1.9'/>
+    </g>
+    <g transform='translate(-23,41) rotate(-4)'>
+      <rect x='-13' y='-9' width='26' height='18' rx='2' fill='#f8f0dc' stroke='#3a2520' stroke-width='2.5'/>
+      <path d='M-12,-8 L0,2 L12,-8' fill='none' stroke='#3a2520' stroke-width='1.9'/>
+    </g>
+    <!-- Body -->
+    <path d='M-26,14 C-38,24 -42,42 -37,58 C-34,68 -28,76 -26,84 C-24,90 -15,91 -12,84 C-10,79 -8,76 -1,76 C5,76 8,81 12,88 C16,94 26,92 27,85 C28,76 34,68 37,56 C41,40 36,24 24,14 Z' fill='#fff1ee'/>
+    <!-- Lower shaggy tan fur -->
+    <path d='M-38,49 Q-33,57 -27,49 Q-21,59 -13,51 Q-5,61 4,51 Q12,60 20,50 Q28,58 37,49 C37,62 30,72 27,85 C26,92 16,94 12,88 C8,81 5,76 -1,76 C-8,76 -10,79 -12,84 C-15,91 -24,90 -26,84 C-28,76 -34,68 -37,58 Z' fill='#cfa882'/>
+    <path d='M-36,56 C-32,68 -28,76 -26,84 C-24,90 -15,91 -12,84 C-10,79 -8,76 -1,76 C5,76 8,81 12,88 C16,94 26,92 27,85 C24,87 18,86 14,80 C10,73 4,71 -2,71 C-10,71 -14,75 -17,81 C-21,84 -24,78 -29,62 Z' fill='#b68c63' opacity='0.55'/>
+    <path d='M-26,14 C-38,24 -42,42 -37,58 C-34,68 -28,76 -26,84 C-24,90 -15,91 -12,84 C-10,79 -8,76 -1,76 C5,76 8,81 12,88 C16,94 26,92 27,85 C28,76 34,68 37,56 C41,40 36,24 24,14' fill='none' stroke='#3a2520' stroke-width='3.1'/>
+    <!-- Right arm reaching out with wax-sealed parchment letter -->
+    <g>
+      <g transform='translate(66,14) rotate(-14)'>
+        <rect x='-16' y='-10.5' width='32' height='21' rx='3' fill='#faf2de' stroke='#3a2520' stroke-width='2.6'/>
+        <path d='M-15,-9.5 L0,2.5 L15,-9.5' fill='#efe2c2' stroke='#3a2520' stroke-width='2.1'/>
+        <circle cx='0' cy='2.5' r='4.2' fill='#d63a2e' stroke='#3a2520' stroke-width='1.7'/>
+        <circle cx='-1.1' cy='1.4' r='1.2' fill='#ff9c92'/>
+      </g>
+      <path d='M29,14 C40,16 46,16 52,14 C57,13 59,19 54,23 C48,27 38,27 29,24' fill='#fff1ee' stroke='#3a2520' stroke-width='3'/>
+    </g>
+    <!-- Leather satchel strap -->
+    <path d='M22,15 C12,32 -2,45 -18,54 L-23,48 C-8,39 6,27 15,13 Z' fill='#a86942' stroke='#3a2520' stroke-width='2.8'/>
+    <!-- Leather courier satchel -->
+    <g transform='translate(-31,64) rotate(14)'>
+      <rect x='-22' y='-16' width='44' height='33' rx='9' fill='#9a5d38' stroke='#3a2520' stroke-width='3'/>
+      <path d='M-22,-5 C-22,-14 -16,-16 -10,-16 L10,-16 C16,-16 22,-14 22,-5 L20,3 C8,7 -8,7 -20,3 Z' fill='#b8764c' stroke='#3a2520' stroke-width='2.8'/>
+      <path d='M-17,0 C-6,3 6,3 17,0' fill='none' stroke='#6e3f23' stroke-width='1.5' stroke-dasharray='3 3'/>
+      <rect x='-4' y='1' width='8' height='12' rx='2.5' fill='#a86942' stroke='#3a2520' stroke-width='2.3'/>
+      <rect x='-3' y='6' width='6' height='4' rx='1' fill='#e6b85c' stroke='#3a2520' stroke-width='1.6'/>
+    </g>
+    <!-- Left arm -->
+    <path d='M-20,21 C-32,27 -37,38 -33,49 C-30,54 -23,53 -21,47 C-19,41 -16,35 -12,30' fill='#fff1ee' stroke='#3a2520' stroke-width='3'/>
+    <!-- Pom-pom & antenna -->
+    <g>
+      <animateTransform attributeName='transform' type='rotate' values='0 -6 -66;6 -6 -66;-4 -6 -66;0 -6 -66' dur='2.6s' repeatCount='indefinite'/>
+      <circle cx='-15' cy='-96' r='26' fill='url(#pomGlow)'/>
+      <path d='M-6,-64 C-14,-74 -15,-82 -15,-90' fill='none' stroke='#b99789' stroke-width='4.2' opacity='0.55'/>
+      <path d='M-6,-64 C-14,-74 -15,-82 -15,-90' fill='none' stroke='#5e453e' stroke-width='2.8'/>
+      <circle cx='-15' cy='-96' r='16' fill='#e34234' stroke='#3a2520' stroke-width='3'/>
+      <path d='M-27,-88 C-21,-80 -7,-80 -2,-90 C-4,-82 -19,-78 -27,-88 Z' fill='#b8291e' opacity='0.55'/>
+      <ellipse cx='-20' cy='-102' rx='5' ry='3' transform='rotate(-25 -20 -102)' fill='#ff8a7a' opacity='0.65'/>
+    </g>
+    <!-- Head & ears -->
+    <path d='M-36,-29 C-39,-44 -36,-58 -30,-61 C-24,-63 -16,-53 -13,-47 C-4,-50 8,-50 17,-47 C21,-54 29,-63 35,-60 C40,-56 41,-42 37,-28 C44,-18 45,-3 40,8 C35,19 20,24 2,24 C-15,24 -30,19 -37,10 L-43,7 L-38,1 L-44,-4 L-38,-9 C-41,-16 -40,-23 -36,-29 Z' fill='#fff1ee' stroke='#3a2520' stroke-width='3.2'/>
+    <path d='M-34,9 C-24,18 -10,22 6,21 C22,20 34,14 38,5 C34,17 20,23 2,23 C-14,23 -28,18 -34,9 Z' fill='#f2d0ca' opacity='0.7'/>
+    <path d='M-32,-38 C-33,-47 -31,-54 -28,-55 C-25,-55 -20,-48 -18,-44 C-23,-42 -28,-40 -32,-38 Z' fill='#f2b6b0' stroke='#3a2520' stroke-width='2'/>
+    <path d='M21,-44 C24,-49 29,-55 32,-54 C35,-53 35,-44 33,-36 C29,-39 25,-42 21,-44 Z' fill='#f2b6b0' stroke='#3a2520' stroke-width='2'/>
+    <ellipse cx='-6' cy='-3' rx='7.5' ry='4.5' fill='#f7a8a2' opacity='0.4'/>
+    <ellipse cx='32' cy='-7' rx='6.5' ry='4' fill='#f7a8a2' opacity='0.4'/>
+    <path d='M-8,-14 C-4,-20 4,-20 8,-14' fill='none' stroke='#3a2520' stroke-width='3.2'/>
+    <path d='M21,-17 C24,-22 30,-22 33,-17' fill='none' stroke='#3a2520' stroke-width='3.2'/>
+    <ellipse cx='16' cy='-6' rx='6.8' ry='10' transform='rotate(-8 16 -6)' fill='#e34234' stroke='#3a2520' stroke-width='2.6'/>
+    <ellipse cx='14.2' cy='-9.5' rx='2.1' ry='3.8' transform='rotate(-10 14.2 -9.5)' fill='#ff9c92' opacity='0.8'/>
+    <path d='M8,8 C12,12 18,12 21,8' fill='none' stroke='#3a2520' stroke-width='2.6'/>
+    <!-- Postman cap -->
+    <g transform='translate(0,-54) rotate(-5)'>
+      <path d='M-22,2 C-24,-10 -14,-19 2,-19 C16,-19 25,-12 24,0 Z' fill='#5d7694' stroke='#3a2520' stroke-width='3'/>
+      <path d='M-15,-12 C-7,-17 7,-17 16,-12 C12,-14 -4,-15 -15,-12 Z' fill='#7b95b3' opacity='0.7'/>
+      <path d='M-22,0 C-8,-5 10,-5 24,-1 L24,4 C10,0 -8,0 -22,5 Z' fill='#465c78' stroke='#3a2520' stroke-width='2.6'/>
+      <path d='M-4,2 C10,-1 24,1 32,7 C20,9 6,7 -6,5 Z' fill='#3b4f68' stroke='#3a2520' stroke-width='2.6'/>
+      <circle cx='3' cy='-8' r='3.5' fill='#f2c14e' stroke='#3a2520' stroke-width='1.8'/>
+    </g>
+  </g>
+</g>
+
+<!-- Title & subtitle -->
+<text x='298' y='118' font-size='76' fill='url(#titleGrad)' text-anchor='start' font-weight='800' letter-spacing='-1'>mognet</text>
+<text x='301' y='154' font-size='18' fill='#9aa8cf' text-anchor='start'>Every request is a letter, delivered to whoever should answer it.</text>
+
+<!-- Provider pills with subtle status dots & active shimmer -->
+<g>
+  <!-- Claude -->
+  <rect x='301' y='180' width='112' height='34' rx='17' fill='#e08a5b' fill-opacity='0.10' stroke='#e08a5b' stroke-opacity='0.55' stroke-width='1.5'>
+    <animate attributeName='fill-opacity' values='0.22;0.10;0.10' keyTimes='0;0.24;1' dur='6.4s' repeatCount='indefinite'/>
+  </rect>
+  <circle cx='324' cy='197' r='4' fill='#e08a5b'/>
+  <text x='364' y='202' font-size='14' font-weight='600' fill='#f3b08a' text-anchor='middle'>Claude</text>
+
+  <!-- Codex -->
+  <rect x='425' y='180' width='112' height='34' rx='17' fill='#4fc49a' fill-opacity='0.10' stroke='#4fc49a' stroke-opacity='0.55' stroke-width='1.5'>
+    <animate attributeName='fill-opacity' values='0.10;0.22;0.10;0.10' keyTimes='0;0.26;0.49;1' dur='6.4s' repeatCount='indefinite'/>
+  </rect>
+  <circle cx='448' cy='197' r='4' fill='#4fc49a'/>
+  <text x='488' y='202' font-size='14' font-weight='600' fill='#85dfbe' text-anchor='middle'>Codex</text>
+
+  <!-- Gemini -->
+  <rect x='549' y='180' width='112' height='34' rx='17' fill='#6ea8ff' fill-opacity='0.10' stroke='#6ea8ff' stroke-opacity='0.55' stroke-width='1.5'>
+    <animate attributeName='fill-opacity' values='0.10;0.10;0.22;0.10;0.10' keyTimes='0;0.49;0.51;0.74;1' dur='6.4s' repeatCount='indefinite'/>
+  </rect>
+  <circle cx='572' cy='197' r='4' fill='#6ea8ff'/>
+  <text x='612' y='202' font-size='14' font-weight='600' fill='#9cc4ff' text-anchor='middle'>Gemini</text>
+
+  <!-- Local -->
+  <rect x='673' y='180' width='112' height='34' rx='17' fill='#c49cff' fill-opacity='0.10' stroke='#c49cff' stroke-opacity='0.55' stroke-width='1.5'>
+    <animate attributeName='fill-opacity' values='0.10;0.10;0.22;0.10' keyTimes='0;0.74;0.76;1' dur='6.4s' repeatCount='indefinite'/>
+  </rect>
+  <circle cx='696' cy='197' r='4' fill='#c49cff'/>
+  <text x='736' y='202' font-size='14' font-weight='600' fill='#d7bdff' text-anchor='middle'>Local</text>
+</g>
+
+<!-- Luminous courier sparks gliding smoothly along the arcs -->
+<g filter='url(#softGlow)' opacity='0'>
+  <path d='M-14,0 L-2,-2.2 L4,0 L-2,2.2 Z' fill='#e08a5b' opacity='0.55'/>
+  <circle r='4.2' fill='#fff3e6' stroke='#e08a5b' stroke-width='1.8'/>
+  <animate attributeName='opacity' values='0;1;1;0;0' keyTimes='0;0.03;0.16;0.20;1' dur='6.4s' repeatCount='indefinite'/>
+  <animateMotion path='M244,132 C380,18 650,14 868,54' rotate='auto' calcMode='linear' keyPoints='0;1;1' keyTimes='0;0.19;1' dur='6.4s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#softGlow)' opacity='0'>
+  <path d='M-14,0 L-2,-2.2 L4,0 L-2,2.2 Z' fill='#4fc49a' opacity='0.55'/>
+  <circle r='4.2' fill='#e8fff6' stroke='#4fc49a' stroke-width='1.8'/>
+  <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.25;0.28;0.41;0.45;1' dur='6.4s' repeatCount='indefinite'/>
+  <animateMotion path='M244,132 C388,28 650,28 842,76' rotate='auto' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.25;0.44;1' dur='6.4s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#softGlow)' opacity='0'>
+  <path d='M-14,0 L-2,-2.2 L4,0 L-2,2.2 Z' fill='#6ea8ff' opacity='0.55'/>
+  <circle r='4.2' fill='#ebf3ff' stroke='#6ea8ff' stroke-width='1.8'/>
+  <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.50;0.53;0.66;0.70;1' dur='6.4s' repeatCount='indefinite'/>
+  <animateMotion path='M244,132 C396,42 648,44 892,94' rotate='auto' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.50;0.69;1' dur='6.4s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#softGlow)' opacity='0'>
+  <path d='M-14,0 L-2,-2.2 L4,0 L-2,2.2 Z' fill='#c49cff' opacity='0.55'/>
+  <circle r='4.2' fill='#f6eeff' stroke='#c49cff' stroke-width='1.8'/>
+  <animate attributeName='opacity' values='0;0;1;1;0' keyTimes='0;0.75;0.78;0.91;0.96' dur='6.4s' repeatCount='indefinite'/>
+  <animateMotion path='M244,132 C404,56 646,60 818,108' rotate='auto' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.75;0.94;1' dur='6.4s' repeatCount='indefinite'/>
+</g>
+</svg>

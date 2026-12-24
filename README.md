@@ -29,6 +29,8 @@ After that the conversation stays where it is, and stays read-only until you all
 
 ## Quick start
 
+Check [Requirements](#requirements) first.
+
 ```powershell
 git clone https://github.com/GSilvestri92/mognet
 ```
@@ -40,6 +42,8 @@ cd mognet
 ```powershell
 node mognet.mjs doctor
 ```
+
+`doctor` checks logins, API keys that would cause billing, and the Ollama context length.
 
 ```powershell
 node mognet.mjs chat
@@ -54,12 +58,6 @@ node mognet.mjs quota
 ```
 
 Remaining quota of Claude Code (`claude -p /usage`), Codex (`codex app-server`, `account/rateLimits/read`) and Antigravity (`agy usage`). No model is called.
-
-```powershell
-node mognet.mjs doctor
-```
-
-Checks logins, API keys that would cause billing, and the Ollama context length.
 
 ```powershell
 node mognet.mjs context 65536
@@ -77,26 +75,30 @@ node mognet.mjs on
 node mognet.mjs off
 ```
 
-`on` adds the Claude Code hook, `off` removes it, `status` says which. Off is the normal state. When on, the hook only shows a line when the Claude quota is under 20%, or when the conversation passes another 150k tokens of context, and may suggest delegating. It cannot change the model, and it never blocks. `MOGNET_HOOK=off` silences it for one shell.
+`on` installs a Claude Code hook, `off` removes it, `status` says which. Off is the normal state.
+
+When `on`, prompts can be sent to OpenAI (Codex) and Google (`agy`) without asking each time. The hook routes the first prompt of each new session before Claude runs: if the router is sure (0.8) that another destination fits, Claude is not called. The other model answers read-only and its answer is shown in place of Claude's (as the hook's block message). Follow-ups in that session go to the same model.
+
+Starting a prompt with `claude: <prompt>` sends it to Claude, which gets the last exchange as context and keeps the session. Any request to change files does the same. Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
+
+If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. The hook uses the same agents as `ask` and `chat`, so the same Cartographer KB rules apply. It still warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context. `MOGNET_HOOK=off` disables the hook for one shell.
 
 ## Automatic routing
 
 ```powershell
-node mognet.mjs chat
+node mognet.mjs route "<prompt>"
 ```
 
-An interactive loop: the first prompt is routed, the following ones stay in the same conversation. `/new` starts over, `/to <name> <prompt>` forces a destination. `node mognet.mjs route "<prompt>"` only shows the choice.
+`route` only shows the choice. `chat` (which takes `--auto` and `--read-only`) runs an interactive loop: the first prompt is routed, and follow-ups stay in the same conversation. Inside `chat`, `/new` starts over, `/to <name> <prompt>` forces a destination, `/write` and `/auto` take only `on` or `off`, and `/exit` leaves.
 
-1. Fixed rules: written secrets, IBAN, tax code or "confidential" stay local; a request naming both Codex and Gemini goes to Claude.
+1. Fixed rules: private text (written secrets, tokens, private keys, IBAN, tax code, "confidential"/"riservato") stays local on the first prompt. On follow-ups or with `--to` a cloud agent, mognet asks first, and without a terminal sends nothing. Detection is by pattern, so it can miss some. A request naming both Codex and Gemini goes to Claude.
 2. `nimble` chooses. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
 3. A simple request gets Haiku, or low effort.
-4. A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see `RULES.md`).
+4. A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see [RULES.md](RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, mognet stops.
 
-Claude, Codex and agy read and write the Cartographer KB when a request needs it (connected with `cartographer connect --agents codex,antigravity`); the local model does not. What they read goes to that vendor. Headless calls may write pages and log entries without asking; deleting, moving, secrets and artifacts are not granted. Each write is a commit in the KB.
+Claude, Codex and agy read and write the Cartographer KB when a request needs it (connected with `cartographer connect --agents codex,antigravity`); the local model does not. What they read goes to that vendor. Headless calls may write pages and log entries without asking; deleting, moving, `concept_batch` (because it can delete pages), secrets and artifacts are not granted. Each write is a commit in the KB.
 
 Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. On a follow-up that looks like a different task, a line suggests `/new`.
-
-On 2026-12-24, first prompts only: 26 past sessions, then adjusted on those same prompts, so take the result as optimistic.
 
 ## Conversations
 
@@ -108,19 +110,21 @@ node mognet.mjs ask --to codex "why does this test fail?"
 node mognet.mjs ask "and how would you fix it?"
 ```
 
-The first prompt names the destination (`--to claude|codex|agy|local`, optionally `--model`); the following ones stay in that conversation, with that model, until `--to` names another. Switching back resumes the earlier one. `session` lists them with the command that opens each in its own CLI; `new` forgets them. State is in `~/.mognet/session.json`.
+Conversations, write consent and auto mode belong to the folder where mognet is run; another folder starts its own. The first prompt names the destination (`--to claude|codex|agy|local`, optionally `--model`); follow-ups stay in that conversation, with that model, until `--to` names another. Switching back resumes the earlier one.
+
+Unknown options are errors; `--` ends the options. `session` lists the current folder's conversations with the command that opens each in its own CLI; `new` forgets that folder's conversations. State is in `~/.mognet/session.json`. Local conversations are saved there in clear, without the content of attached files; `new` removes them.
 
 ## Writing files
 
-A conversation is read-only until the user allows writing (the KB is the exception, see above). When a prompt looks like a request to change files, mognet asks before calling the model; the answer holds for that conversation until `new`, `/write off` or `--read-only`.
+A conversation is read-only until the user allows writing (the KB is the exception, see above). When a prompt looks like a request to change files, mognet asks before calling the model; the answer holds for that folder's conversation until `new`, `/write off` or `--read-only`.
 
 ```powershell
 node mognet.mjs ask --write "fix the bug in calc.js"
 ```
 
-`--write` is the permission given in advance. It is enough only in a git repository, off `main` and with no uncommitted changes, and not for Codex; otherwise the question is asked, and without a terminal nothing is sent. In `chat`, `/write on` allows it too. Models edit files; commit and push stay with the user. The local model cannot write.
+`--write` is the permission given in advance. It is enough only in a git repository, off `main` and with no uncommitted changes. `--write` never suffices for Codex: Codex always asks, and without a terminal nothing is sent. In `chat`, `/write on` and `/write off` toggle writing (`/write` takes only `on` or `off`). Models edit files; commit and push stay with the user. The local model cannot write.
 
-For a session that keeps the same routing and sticky-session behavior while allowing file edits without prompting each time, opt in with `--auto` (in `ask` or `chat`) or toggle `/auto on` / `/auto off` inside `chat`. Sticky read-only remains the default, and commit and push still stay with the user.
+To allow file edits without prompting each time, opt in with `--auto` (in `ask` or `chat`) or `/auto on` / `/auto off` inside `chat` (`/auto` takes only `on` or `off`). Auto mode does not ask before editing files, not even for Codex. Sticky read-only remains the default, and commit and push still stay with the user.
 
 | | Write outside the folder | Commands and tests |
 |---|---|---|
@@ -140,24 +144,10 @@ node --test
 
 CI runs the same on Windows. It calls no model and no vendor CLI, so it needs no key and spends no quota. `main` takes pull requests only, merged by squash.
 
-## Routing rules
+## Routing rules and measurements
 
-[RULES.md](RULES.md): limits and rules for using Claude through `agy`.
-
-## Routing measurements, 2026-12-24
-
-34 prompts written and labelled by Claude, four destinations (Claude, Codex, Gemini, local), RTX 5070 Ti 16 GB.
-
-| | nimble | gemma4:12b |
-|---|---|---|
-| Correct | 32/34 | 32/34 |
-| Median time, warm | 83 ms | 275 ms |
-| First call | 34 s | 9 s |
-| Tokens per decision (local) | 281 | 141 |
-
-On 161 real prompts from past Claude Code sessions both did badly: nimble would have moved 46 away from Claude, 38 of them wrongly; gemma4 87, 73 wrongly. Short follow-ups cannot be routed from their text alone.
-
-The share of past Claude Code usage that could have moved elsewhere was judged by hand: 5.6% for stand-alone requests, 10.9% adding git chores and document translation. It is weighted by API price ratios, excludes subagents, and is not the quota formula, which is not public.
+- [RULES.md](RULES.md): limits and rules for using Claude through `agy`.
+- [docs/measurements.md](docs/measurements.md): routing measurements from 2026-12-24.
 
 ## License
 

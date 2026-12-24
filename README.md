@@ -36,7 +36,7 @@ The router runs once, on the first prompt of a conversation. Follow-ups stay wit
 
 <img src="assets/conversation.svg" alt="Follow-ups stay with the same model and session, /new starts over. For file changes: read-only, ask [y/N] (the default) or auto-write. Commit and push stay with the user" width="100%">
 
-mognet runs only when you call it. The one automatic part is the [hook for Claude Code and Codex](#hook-for-claude-code-and-codex), off by default.
+mognet runs only when you call it. The one automatic part is the [hook for Claude Code, Codex and Antigravity](#hook-for-claude-code-codex-and-antigravity), off by default.
 
 ## Install
 
@@ -74,8 +74,8 @@ mognet doctor
 | `mognet quota` | Shows the quota left on each subscription. Same as `mognet` alone |
 | `mognet doctor` | Checks the setup |
 | `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards |
-| `mognet on\|off [claude\|codex]` | Installs or removes the [hook](#hook-for-claude-code-and-codex). Without a name, in Claude Code |
-| `mognet status [claude\|codex]` | Shows where the hook is on. Without a name, both |
+| `mognet on\|off [claude\|codex\|agy]` | Installs or removes the [hook](#hook-for-claude-code-codex-and-antigravity). Without a name, in Claude Code |
+| `mognet status [claude\|codex\|agy]` | Shows where the hook is on. Without a name, all three |
 | `mognet work [on\|ask\|off]` | Lets the hook give work to Codex or agy [when Claude is short of quota](#work-when-claude-is-short), or to Codex alone with your approval. Alone, shows the setting |
 | `mognet kb [off\|read\|write]` | Sets access to the optional [Cartographer KB](#cartographer-kb-optional). Alone, shows the setting |
 
@@ -125,7 +125,7 @@ Conversations are read-only until you allow writing. When a prompt looks like a 
 
 Prompts with secrets, tokens, private keys, IBAN, tax codes or the words "confidential"/"riservato" go to the local model. mognet asks before sending such text to a cloud agent. Detection is by pattern, so it can miss some.
 
-## Hook for Claude Code and Codex
+## Hook for Claude Code, Codex and Antigravity
 
 ```powershell
 mognet on
@@ -135,14 +135,19 @@ mognet on
 mognet on codex
 ```
 
-With the hook on, the first prompt of each new session is routed before Claude, or Codex, runs. If another destination clearly fits, that model answers, read-only, and the program you typed in does not call its own. **Prompts can then reach the other vendors (Anthropic, OpenAI, Google) without asking each time.**
+```powershell
+mognet on agy
+```
+
+With the hook on, the first prompt of each new session is routed before Claude, Codex or Gemini runs. If another destination clearly fits, that model answers, read-only, and the program you typed in does not call its own. **Prompts can then reach the other vendors (Anthropic, OpenAI, Google) without asking each time.**
 
 - Codex skips the hook until you approve it: type `/hooks` in Codex and trust it.
-- Start a prompt with `claude:` in Claude Code, or `codex:` in Codex, to keep it there.
-- To choose who answers, at any point, start a prompt with `gemini:` (or `agy:`) or `local:`, with `codex:` in Claude Code, or with `claude:` in Codex. That model also gets the last question and answer, and follow-ups go there too.
+- In Antigravity it works in the terminal (`agy`), not in the desktop app or the IDE.
+- Start a prompt with `claude:` in Claude Code, `codex:` in Codex, or `gemini:` in `agy`, to keep it there.
+- To choose who answers, at any point, start a prompt with the name of another one: `claude:`, `codex:`, `gemini:` (or `agy:`) or `local:`. That model also gets the last question and answer, and follow-ups go there too.
 - A prompt that stays where you typed it is answered by the model of that session: the hook cannot change it.
 - Requests to change files stay where you typed them, unless `work` is on in Claude Code.
-- `mognet off`, or `mognet off codex`, removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
+- `mognet off`, `mognet off codex` or `mognet off agy` removes the hook. `$env:MOGNET_HOOK = "off"` disables it in one shell.
 
 ### Work when Claude is short
 

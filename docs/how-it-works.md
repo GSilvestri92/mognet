@@ -8,9 +8,9 @@ Details behind the [README](../README.md).
 2. **`nimble`**, a local decision model, chooses. It leaves Claude only with confidence 0.6, or 0.8 for the local model, which gets the files the prompt names and nothing else of the project.
 3. **Effort.** A simple request gets Haiku, or low effort.
 4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see [RULES.md](../RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
-5. **Quota about to expire is used first.** When another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when `nimble` was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from Claude for this reason.
+5. **Quota about to expire is used first.** When another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when `nimble` was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from the program it was typed in for this reason.
 
-Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back.
+Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. It may search the web and open pages without asking, because nobody could answer the request.
 
 Quota is read from `claude -p /usage`, `codex app-server` (`account/rateLimits/read`) and `agy usage`. No model is called.
 
@@ -40,13 +40,33 @@ Unknown options are errors; `--` ends the options.
 | agy | refused; **possible** through commands with `work on` | only with `work on` |
 | Codex | **possible**: seen on Windows with the `unelevated` sandbox | run by Codex |
 
-## The Claude Code hook
+## The hook
+
+### In Claude Code
 
 `mognet on` adds a `UserPromptSubmit` hook to Claude Code's settings and leaves the other settings alone. It moves a session's first prompt only if the router is sure (0.8). The other model's answer is shown as the hook's block message, and follow-ups in that session go to the same model.
 
 `claude: <prompt>` sends a prompt to Claude, which gets the last exchange as context and keeps the session. Commands (`/...`), images, automatic turns and headless `claude -p` calls are never routed.
 
 If the other model fails, Claude answers instead. Private text is not sent to Claude on failure: it is blocked with a message. The hook also warns when Claude quota is under 20%, or when the conversation passes another 150k tokens of context.
+
+### In Codex
+
+`mognet on codex` adds the same kind of hook to `~/.codex/hooks.json`, or to the one in `CODEX_HOME`, and leaves the other hooks alone. Codex runs it only after you trust it in `/hooks`, and asks again when its definition changes.
+
+It works as in Claude Code, with Codex in Claude's place: `codex:` instead of `claude:`, Codex answers when the other model fails, and the quota warning is about Codex. The differences:
+
+- What the router is unsure about, and work in the project, stays with Codex whatever its quota.
+- Claude answers when Codex has less than 20% left and the request is a review or an analysis, or in Gemini's place when Gemini is short or Claude's quota is about to expire.
+- Every answer is read-only. `work` does not apply.
+- `claude: <prompt>`, `gemini: <prompt>` (or `agy:`) and `local: <prompt>` ask that model at any point, read-only. It gets the last request and answer, from Codex or from the model that was answering, and nothing else of the conversation; follow-ups go there until `codex:`. Claude and Gemini get nothing if the prompt or that exchange looks private, and mognet says so. It says so also when it cannot read Codex's last answer, and when the named model fails: another one never answers in its place.
+- Prompts that name a skill (`$name`) or a plugin are not routed.
+- There is no warning about large contexts.
+- Codex heads the answer with "Blocked by hook", which a hook cannot change: it means that Codex was not called. In the terminal mognet formats the answer and says whose it is; in the editor and the desktop app it stays plain text.
+
+Codex does not tell a hook whether a person is typing. mognet reads it from the first line of the session's transcript: the CLI, the VS Code extension and the desktop app are routed; `codex exec`, subagents and other programs are not. Codex does not promise that format, so if it changes nothing is routed. Whether a prompt is the first comes from mognet's own record of the session, and from the transcript for sessions it has not seen.
+
+If Codex runs through its background server, the hook gets that server's environment, so `MOGNET_HOOK=off` set in one shell may not reach it.
 
 ### Work when Claude is short
 

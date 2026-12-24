@@ -1,0 +1,221 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 472' width='960' height='472' role='img' aria-label='Routing: fixed rules, then a local decision model, then a quota check, then Claude, Codex, Gemini or the local model' font-family='Inter,Segoe UI,system-ui,-apple-system,Helvetica,Arial,sans-serif'>
+<title>Routing: fixed rules, then a local decision model, then a quota check, then Claude, Codex, Gemini or the local model</title>
+<defs>
+  <linearGradient id='bgGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
+    <stop offset='0%' stop-color='#0e1429'/>
+    <stop offset='55%' stop-color='#151d3b'/>
+    <stop offset='100%' stop-color='#101730'/>
+  </linearGradient>
+  <linearGradient id='cardGrad' x1='0%' y1='0%' x2='0%' y2='100%'>
+    <stop offset='0%' stop-color='#212b52'/>
+    <stop offset='100%' stop-color='#182040'/>
+  </linearGradient>
+  <linearGradient id='decisionGrad' x1='0%' y1='0%' x2='0%' y2='100%'>
+    <stop offset='0%' stop-color='#292a4a'/>
+    <stop offset='100%' stop-color='#1b203d'/>
+  </linearGradient>
+  <pattern id='dotGrid' width='28' height='28' patternUnits='userSpaceOnUse'>
+    <circle cx='14' cy='14' r='0.9' fill='#8ea2d8' opacity='0.14'/>
+  </pattern>
+  <filter id='cardShadow' x='-15%' y='-15%' width='130%' height='140%'>
+    <feDropShadow dx='0' dy='6' stdDeviation='8' flood-color='#070a18' flood-opacity='0.45'/>
+  </filter>
+  <filter id='pulseGlow' x='-100%' y='-100%' width='300%' height='300%'>
+    <feGaussianBlur stdDeviation='3.2' result='blur'/>
+    <feMerge>
+      <feMergeNode in='blur'/>
+      <feMergeNode in='SourceGraphic'/>
+    </feMerge>
+  </filter>
+  <marker id='arrowSlate' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'>
+    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#5e70a8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  </marker>
+  <marker id='arrowClaude' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
+    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#e08a5b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  </marker>
+  <marker id='arrowCodex' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
+    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#4fc49a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  </marker>
+  <marker id='arrowGemini' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
+    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#6ea8ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  </marker>
+  <marker id='arrowLocal' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>
+    <path d='M1,2 L8,5 L1,8' fill='none' stroke='#c49cff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  </marker>
+</defs>
+
+<!-- Background -->
+<rect width='960' height='472' rx='18' fill='url(#bgGrad)'/>
+<rect width='960' height='472' rx='18' fill='url(#dotGrid)'/>
+<rect x='0.75' y='0.75' width='958.5' height='470.5' rx='17.25' fill='none' stroke='#ffffff' stroke-opacity='0.08' stroke-width='1.5'/>
+
+<!-- Header -->
+<rect x='28' y='24' width='98' height='22' rx='11' fill='#6ea8ff' fill-opacity='0.12' stroke='#6ea8ff' stroke-opacity='0.35' stroke-width='1'/>
+<text x='77' y='38.5' font-size='10.5' font-weight='700' fill='#93beff' text-anchor='middle' letter-spacing='1.1'>FIRST PROMPT</text>
+<text x='138' y='41' font-size='21' font-weight='700' fill='#f5f2ea' text-anchor='start'>Where a first prompt goes</text>
+<text x='932' y='39' font-size='12' fill='#7d8cb8' text-anchor='end'>Routed once per conversation</text>
+
+<!-- Connectors (strictly edge-to-edge, never behind text) -->
+<g fill='none' stroke-linecap='round'>
+  <!-- Main horizontal pipeline tracks -->
+  <path d='M168,204 H202' stroke='#4d5d91' stroke-width='2' marker-end='url(#arrowSlate)'/>
+  <path d='M356,204 H390' stroke='#4d5d91' stroke-width='2' marker-end='url(#arrowSlate)'/>
+  <path d='M544,204 H576' stroke='#4d5d91' stroke-width='2' marker-end='url(#arrowSlate)'/>
+
+  <!-- Fan-out curves from Quota check to 4 destinations -->
+  <path d='M698,204 C724,204 714,108 738,108' stroke='#e08a5b' stroke-opacity='0.55' stroke-width='2' marker-end='url(#arrowClaude)'/>
+  <path d='M698,204 C722,204 718,188 738,188' stroke='#4fc49a' stroke-opacity='0.55' stroke-width='2' marker-end='url(#arrowCodex)'/>
+  <path d='M698,204 C722,204 718,268 738,268' stroke='#6ea8ff' stroke-opacity='0.55' stroke-width='2' marker-end='url(#arrowGemini)'/>
+  <path d='M698,204 C724,204 714,334 738,334' stroke='#c49cff' stroke-opacity='0.55' stroke-width='2' marker-end='url(#arrowLocal)'/>
+
+  <!-- Private shortcut from Fixed rules directly to Local -->
+  <path d='M280,248 C280,360 385,360 738,360' stroke='#c49cff' stroke-opacity='0.55' stroke-width='2' stroke-dasharray='6 5' marker-end='url(#arrowLocal)'>
+    <animate attributeName='stroke-dashoffset' from='22' to='0' dur='1.6s' repeatCount='indefinite'/>
+  </path>
+</g>
+
+<!-- Animated glowing signal pulses (layered under cards so they travel cleanly along wires) -->
+<g filter='url(#pulseGlow)' opacity='0'>
+  <circle r='4.8' fill='#fff4eb' stroke='#e08a5b' stroke-width='2'/>
+  <animate attributeName='opacity' values='0;1;1;0;0' keyTimes='0;0.015;0.17;0.19;1' dur='14s' repeatCount='indefinite'/>
+  <animateMotion path='M168,204 H698 C724,204 714,108 738,108' calcMode='linear' keyPoints='0;1;1' keyTimes='0;0.18;1' dur='14s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#pulseGlow)' opacity='0'>
+  <circle r='4.8' fill='#ebfff7' stroke='#4fc49a' stroke-width='2'/>
+  <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.25;0.265;0.42;0.44;1' dur='14s' repeatCount='indefinite'/>
+  <animateMotion path='M168,204 H698 C722,204 718,188 738,188' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.25;0.43;1' dur='14s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#pulseGlow)' opacity='0'>
+  <circle r='4.8' fill='#eef5ff' stroke='#6ea8ff' stroke-width='2'/>
+  <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.50;0.515;0.67;0.69;1' dur='14s' repeatCount='indefinite'/>
+  <animateMotion path='M168,204 H698 C722,204 718,268 738,268' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.50;0.68;1' dur='14s' repeatCount='indefinite'/>
+</g>
+<g filter='url(#pulseGlow)' opacity='0'>
+  <circle r='4.8' fill='#f6efff' stroke='#c49cff' stroke-width='2'/>
+  <animate attributeName='opacity' values='0;0;1;1;0' keyTimes='0;0.75;0.765;0.92;0.94' dur='14s' repeatCount='indefinite'/>
+  <animateMotion path='M168,204 H280 V248 C280,360 385,360 738,360' calcMode='linear' keyPoints='0;0;1;1' keyTimes='0;0.75;0.93;1' dur='14s' repeatCount='indefinite'/>
+</g>
+
+<!-- Private bypass pill label -->
+<rect x='408' y='347' width='154' height='26' rx='13' fill='#1c1e3e' stroke='#c49cff' stroke-opacity='0.45' stroke-width='1.2'/>
+<circle cx='424' cy='360' r='3.5' fill='#c49cff'/>
+<text x='491' y='364' font-size='11.5' font-weight='600' fill='#d6baff' text-anchor='middle'>private · stays on PC</text>
+
+<!-- Stage 1: Your prompt -->
+<g filter='url(#cardShadow)'>
+  <rect x='28' y='160' width='140' height='88' rx='14' fill='url(#cardGrad)' stroke='#425285' stroke-width='1.4'/>
+  <rect x='42' y='173' width='26' height='26' rx='8' fill='#6ea8ff' fill-opacity='0.15'/>
+  <rect x='48' y='180' width='14' height='11' rx='2' fill='none' stroke='#8cbaff' stroke-width='1.5'/>
+  <path d='M49,181 L55,186 L61,181' fill='none' stroke='#8cbaff' stroke-width='1.4' stroke-linecap='round'/>
+  <text x='42' y='218' font-size='15' font-weight='700' fill='#f5f2ea'>Your prompt</text>
+  <text x='42' y='235' font-size='11.5' fill='#8e9cc4'>First message</text>
+</g>
+
+<!-- Stage 2: Fixed rules -->
+<g filter='url(#cardShadow)'>
+  <rect x='206' y='160' width='150' height='88' rx='14' fill='url(#cardGrad)' stroke='#425285' stroke-width='1.4'/>
+  <rect x='220' y='173' width='26' height='26' rx='8' fill='#c49cff' fill-opacity='0.15'/>
+  <path d='M233,179 L239,181.5 V186.5 C239,190 236.4,192.6 233,194 C229.6,192.6 227,190 227,186.5 V181.5 Z' fill='none' stroke='#d0b0ff' stroke-width='1.5' stroke-linejoin='round'/>
+  <text x='220' y='218' font-size='15' font-weight='700' fill='#f5f2ea'>Fixed rules</text>
+  <text x='220' y='235' font-size='11.5' fill='#8e9cc4'>secrets, IBAN, CF</text>
+</g>
+
+<!-- Stage 3: nimble -->
+<g filter='url(#cardShadow)'>
+  <rect x='394' y='160' width='150' height='88' rx='14' fill='url(#cardGrad)' stroke='#425285' stroke-width='1.4'/>
+  <rect x='408' y='173' width='26' height='26' rx='8' fill='#4fc49a' fill-opacity='0.15'/>
+  <circle cx='421' cy='186' r='5.5' fill='none' stroke='#6fdab4' stroke-width='1.5'/>
+  <path d='M421,178 V180.5 M421,191.5 V194 M413,186 H415.5 M426.5,186 H429' stroke='#6fdab4' stroke-width='1.5' stroke-linecap='round'/>
+  <text x='408' y='218' font-size='15' font-weight='700' fill='#f5f2ea'>nimble</text>
+  <text x='408' y='235' font-size='11.5' fill='#8e9cc4'>local decision model</text>
+</g>
+
+<!-- Stage 4: Quota check (modern amber decision card) -->
+<g filter='url(#cardShadow)'>
+  <rect x='580' y='154' width='118' height='100' rx='14' fill='url(#decisionGrad)' stroke='#f2c14e' stroke-opacity='0.7' stroke-width='1.5'/>
+  <rect x='594' y='167' width='26' height='26' rx='8' fill='#f2c14e' fill-opacity='0.16'/>
+  <path d='M601,185 A7,7 0 1,1 613,185' fill='none' stroke='#f5ce6e' stroke-width='1.6' stroke-linecap='round'/>
+  <path d='M607,184 L611,179' stroke='#f5ce6e' stroke-width='1.6' stroke-linecap='round'/>
+  <text x='594' y='214' font-size='14.5' font-weight='700' fill='#f8e8be'>Quota &#8805;20%?</text>
+  <text x='594' y='233' font-size='11.5' fill='#b8a87e'>else fallback</text>
+</g>
+
+<!-- Destination 1: Claude -->
+<g filter='url(#cardShadow)'>
+  <rect x='742' y='76' width='190' height='64' rx='14' fill='url(#cardGrad)' stroke='#e08a5b' stroke-opacity='0.5' stroke-width='1.4'/>
+  <rect x='742' y='88' width='4' height='40' rx='2' fill='#e08a5b'/>
+  <circle cx='764' cy='102' r='4.5' fill='#e08a5b'/>
+  <text x='777' y='107' font-size='15' font-weight='700' fill='#f5f2ea'>Claude</text>
+  <text x='760' y='126' font-size='12' fill='#9aa8cf'>files, git, commands</text>
+  <rect x='741' y='75' width='192' height='66' rx='15' fill='#e08a5b' fill-opacity='0.10' stroke='#e08a5b' stroke-width='2.4' opacity='0'>
+    <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.15;0.18;0.24;0.26;1' dur='14s' repeatCount='indefinite'/>
+  </rect>
+</g>
+
+<!-- Destination 2: Codex -->
+<g filter='url(#cardShadow)'>
+  <rect x='742' y='156' width='190' height='64' rx='14' fill='url(#cardGrad)' stroke='#4fc49a' stroke-opacity='0.5' stroke-width='1.4'/>
+  <rect x='742' y='168' width='4' height='40' rx='2' fill='#4fc49a'/>
+  <circle cx='764' cy='182' r='4.5' fill='#4fc49a'/>
+  <text x='777' y='187' font-size='15' font-weight='700' fill='#f5f2ea'>Codex</text>
+  <text x='760' y='206' font-size='12' fill='#9aa8cf'>review, bug hunt</text>
+  <rect x='741' y='155' width='192' height='66' rx='15' fill='#4fc49a' fill-opacity='0.10' stroke='#4fc49a' stroke-width='2.4' opacity='0'>
+    <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.40;0.43;0.49;0.51;1' dur='14s' repeatCount='indefinite'/>
+  </rect>
+</g>
+
+<!-- Destination 3: Gemini (agy) -->
+<g filter='url(#cardShadow)'>
+  <rect x='742' y='236' width='190' height='64' rx='14' fill='url(#cardGrad)' stroke='#6ea8ff' stroke-opacity='0.5' stroke-width='1.4'/>
+  <rect x='742' y='248' width='4' height='40' rx='2' fill='#6ea8ff'/>
+  <circle cx='764' cy='262' r='4.5' fill='#6ea8ff'/>
+  <text x='777' y='267' font-size='15' font-weight='700' fill='#f5f2ea'>Gemini (agy)</text>
+  <text x='760' y='286' font-size='12' fill='#9aa8cf'>web, long reading</text>
+  <rect x='741' y='235' width='192' height='66' rx='15' fill='#6ea8ff' fill-opacity='0.10' stroke='#6ea8ff' stroke-width='2.4' opacity='0'>
+    <animate attributeName='opacity' values='0;0;1;1;0;0' keyTimes='0;0.65;0.68;0.74;0.76;1' dur='14s' repeatCount='indefinite'/>
+  </rect>
+</g>
+
+<!-- Destination 4: Local -->
+<g filter='url(#cardShadow)'>
+  <rect x='742' y='316' width='190' height='64' rx='14' fill='url(#cardGrad)' stroke='#c49cff' stroke-opacity='0.5' stroke-width='1.4'/>
+  <rect x='742' y='328' width='4' height='40' rx='2' fill='#c49cff'/>
+  <circle cx='764' cy='342' r='4.5' fill='#c49cff'/>
+  <text x='777' y='347' font-size='15' font-weight='700' fill='#f5f2ea'>Local</text>
+  <text x='760' y='366' font-size='12' fill='#9aa8cf'>private, small text tasks</text>
+  <rect x='741' y='315' width='192' height='66' rx='15' fill='#c49cff' fill-opacity='0.10' stroke='#c49cff' stroke-width='2.4' opacity='0'>
+    <animate attributeName='opacity' values='0;0;1;1;0' keyTimes='0;0.90;0.93;0.98;1' dur='14s' repeatCount='indefinite'/>
+  </rect>
+</g>
+
+<!-- Bottom live example terminal bar -->
+<rect x='28' y='406' width='904' height='42' rx='12' fill='#11172f' stroke='#2b3864' stroke-width='1.3'/>
+<g opacity='0'>
+  <circle cx='52' cy='427' r='4.5' fill='#e08a5b'/>
+  <text x='68' y='432' font-size='14' fill='#f5f2ea' font-family='Cascadia Code,Consolas,monospace'>&#8220;fix the bug in calc.js&#8221;</text>
+  <rect x='672' y='414' width='244' height='26' rx='13' fill='#e08a5b' fill-opacity='0.14' stroke='#e08a5b' stroke-opacity='0.45' stroke-width='1'/>
+  <text x='794' y='431' font-size='12.5' font-weight='600' fill='#f2ad86' text-anchor='middle'>&#8594; Claude, after asking to write</text>
+  <animate attributeName='opacity' calcMode='discrete' values='1;0' keyTimes='0;0.25' dur='14s' repeatCount='indefinite'/>
+</g>
+<g opacity='0'>
+  <circle cx='52' cy='427' r='4.5' fill='#4fc49a'/>
+  <text x='68' y='432' font-size='14' fill='#f5f2ea' font-family='Cascadia Code,Consolas,monospace'>&#8220;review this diff&#8221;</text>
+  <rect x='794' y='414' width='122' height='26' rx='13' fill='#4fc49a' fill-opacity='0.14' stroke='#4fc49a' stroke-opacity='0.45' stroke-width='1'/>
+  <text x='855' y='431' font-size='12.5' font-weight='600' fill='#82dfbe' text-anchor='middle'>&#8594; Codex</text>
+  <animate attributeName='opacity' calcMode='discrete' values='0;1;0' keyTimes='0;0.25;0.50' dur='14s' repeatCount='indefinite'/>
+</g>
+<g opacity='0'>
+  <circle cx='52' cy='427' r='4.5' fill='#6ea8ff'/>
+  <text x='68' y='432' font-size='14' fill='#f5f2ea' font-family='Cascadia Code,Consolas,monospace'>&#8220;what changed in the latest release?&#8221;</text>
+  <rect x='766' y='414' width='150' height='26' rx='13' fill='#6ea8ff' fill-opacity='0.14' stroke='#6ea8ff' stroke-opacity='0.45' stroke-width='1'/>
+  <text x='841' y='431' font-size='12.5' font-weight='600' fill='#9cc4ff' text-anchor='middle'>&#8594; Gemini (agy)</text>
+  <animate attributeName='opacity' calcMode='discrete' values='0;1;0' keyTimes='0;0.50;0.75' dur='14s' repeatCount='indefinite'/>
+</g>
+<g opacity='0'>
+  <circle cx='52' cy='427' r='4.5' fill='#c49cff'/>
+  <text x='68' y='432' font-size='14' fill='#f5f2ea' font-family='Cascadia Code,Consolas,monospace'>&#8220;summarize this confidential note&#8221;</text>
+  <rect x='694' y='414' width='222' height='26' rx='13' fill='#c49cff' fill-opacity='0.14' stroke='#c49cff' stroke-opacity='0.45' stroke-width='1'/>
+  <text x='805' y='431' font-size='12.5' font-weight='600' fill='#d7bdff' text-anchor='middle'>&#8594; Local · never leaves PC</text>
+  <animate attributeName='opacity' calcMode='discrete' values='0;1' keyTimes='0;0.75' dur='14s' repeatCount='indefinite'/>
+</g>
+</svg>

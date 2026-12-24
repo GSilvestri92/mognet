@@ -54,9 +54,9 @@ function setContext(value) {
 }
 
 const [command = 'quota', arg] = process.argv.slice(2);
-const commands = { quota: showQuota, doctor, context: () => setContext(arg), ask: () => ask(process.argv.slice(3)), session, new: reset, chat, on: () => hook('on'), off: () => hook('off'), status: () => hook(), route: () => preview(process.argv.slice(3).join(' ')) };
+const commands = { quota: showQuota, doctor, context: () => setContext(arg), ask: () => ask(process.argv.slice(3)), session, new: reset, chat: () => chat(process.argv.slice(3)), on: () => hook('on'), off: () => hook('off'), status: () => hook(), route: () => preview(process.argv.slice(3).join(' ')) };
 if (!commands[command]) {
-  console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat | ask ... | route "<prompt>" | session | new | on | off | status]');
+  console.error('usage: node mognet.mjs [quota | doctor | context <tokens> | chat [--auto] | ask ... | route "<prompt>" | session | new | on | off | status]');
   process.exit(2);
 }
 try {

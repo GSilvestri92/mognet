@@ -1,12 +1,53 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="mognet: a moogle courier delivering requests to Claude, Codex, Gemini and a local model" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/GSilvestri92/mognet/actions/workflows/test.yml"><img src="https://github.com/GSilvestri92/mognet/actions/workflows/test.yml/badge.svg" alt="Test"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-lightgrey" alt="Windows">
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
+</p>
+
 # mognet
 
-Named after the moogles' mail network in Final Fantasy IX: every request is a letter, delivered to whoever should answer it.
+<img src="assets/icon.png" alt="A moogle in a postman cap holding a sealed letter" width="128" align="right">
 
-Tools to split work across the Claude, ChatGPT and Google subscriptions and a local Ollama model. Every vendor is used only through its own CLI and login; no token is read or copied.
+mognet splits work across the Claude, ChatGPT and Google subscriptions you already pay for, plus a local Ollama model. Every vendor is used only through its own CLI and login: no token is read or copied, and no API key is needed.
 
-Status: quota, settings, conversations and automatic routing. Node, no dependencies, Windows.
+It takes its name from the moogles' mail network in Final Fantasy IX: every request is a letter. This project is not affiliated with Square Enix.
 
-It runs only when asked: `ask` and `chat` use it for that request, and Claude Code, Codex and agy keep working on their own. The one automatic part is the Claude Code hook below, which is off until turned on.
+## How it works
+
+<img src="assets/routing.svg" alt="A first prompt passes fixed rules, a local decision model and a quota check, then reaches Claude, Codex, Gemini or the local model" width="100%">
+
+The router runs once, on the first prompt of a conversation.
+
+<img src="assets/conversation.svg" alt="Follow-ups stay with the same model and session; changing files asks [y/N] by default, or proceeds directly with --auto" width="100%">
+
+After that the conversation stays where it is, and stays read-only until you allow writing (or opt in to auto mode with `--auto` / `/auto on`).
+
+## Quick start
+
+```powershell
+git clone https://github.com/GSilvestri92/mognet
+```
+
+```powershell
+cd mognet
+```
+
+```powershell
+node mognet.mjs doctor
+```
+
+```powershell
+node mognet.mjs chat
+```
+
+mognet runs only when asked: `ask` and `chat` use it for that request, and Claude Code, Codex and agy keep working on their own. The one automatic part is the Claude Code hook, off until [turned on](#on-and-off).
+
+## Quota and settings
 
 ```powershell
 node mognet.mjs quota
@@ -78,6 +119,8 @@ node mognet.mjs ask --write "fix the bug in calc.js"
 ```
 
 `--write` is the permission given in advance. It is enough only in a git repository, off `main` and with no uncommitted changes, and not for Codex; otherwise the question is asked, and without a terminal nothing is sent. In `chat`, `/write on` allows it too. Models edit files; commit and push stay with the user. The local model cannot write.
+
+For a session that keeps the same routing and sticky-session behavior while allowing file edits without prompting each time, opt in with `--auto` (in `ask` or `chat`) or toggle `/auto on` / `/auto off` inside `chat`. Sticky read-only remains the default, and commit and push still stay with the user.
 
 | | Write outside the folder | Commands and tests |
 |---|---|---|

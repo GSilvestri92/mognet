@@ -128,13 +128,14 @@ export async function takeOver(options) {
   const claude = await left('claude', '', options);
   if (claude === null || claude >= RESERVE) return null;
   for (const { group, ...worker } of WORKERS) {
+    if (options?.only && worker.to !== options.only) continue;
     if (await left(worker.to, group, options) >= RESERVE) return worker;
   }
   return null;
 }
 
 // `options`: { sure, timeout, cached, home } are for the hook, which must decide quickly; `write` when the user allowed writing;
-// `work` when another agent may take over, with writing, what Claude has no quota for.
+// `work` when another agent may take over, with writing, what Claude has no quota for; `only` names the one allowed to.
 export async function route(prompt, options = {}) {
   const picked = await classify(prompt, options);
   const result = { to: picked.to, reason: picked.reason, ...sized(picked.to, picked.simple) };

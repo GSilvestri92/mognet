@@ -65,7 +65,7 @@ mognet doctor
 | `mognet context <tokens>` | Sets the Ollama context length, for example `65536`. Restart Ollama afterwards |
 | `mognet on\|off [claude\|codex]` | Installs or removes the [hook](#hook-for-claude-code-and-codex). Without a name, in Claude Code |
 | `mognet status [claude\|codex]` | Shows where the hook is on. Without a name, both |
-| `mognet work [on\|off]` | Lets the hook give work to Codex or agy [when Claude is short of quota](#work-when-claude-is-short). Alone, shows the setting |
+| `mognet work [on\|ask\|off]` | Lets the hook give work to Codex or agy [when Claude is short of quota](#work-when-claude-is-short), or to Codex alone with your approval. Alone, shows the setting |
 | `mognet kb [off\|read\|write]` | Sets access to the optional [Cartographer KB](#cartographer-kb-optional). Alone, shows the setting |
 
 ### Options of `ask`
@@ -107,7 +107,7 @@ Conversations are read-only until you allow writing. When a prompt looks like a 
 - `--write` skips the question only in a git repository, off `main` and with no uncommitted changes. For Codex, mognet asks anyway.
 - `--auto` never asks, not even for Codex.
 - Commit and push stay with you.
-- **Codex can write outside the folder**: seen on Windows with the `unelevated` sandbox. Claude and agy are refused, except agy with `work on`.
+- **Codex can write outside the folder**: seen on Windows with the `unelevated` sandbox. Claude and agy are refused, except agy with `work on`. With `work ask` you are asked first.
 - The local model cannot write.
 
 ## Private text
@@ -143,6 +143,17 @@ mognet work on
 It needs the hook in Claude Code, and does not apply to Codex sessions. When Claude has less than 20% of its quota left, Codex or agy does the work in its place.
 
 **This is standing permission to edit files and run commands**, without asking, even on `main` or with uncommitted changes, and possibly outside the folder. The agents are told not to push, merge or publish, but nothing enforces it. It applies only in git repositories and never to private text. `mognet work off` withdraws it.
+
+To approve commands one by one instead:
+
+```powershell
+mognet work ask
+```
+
+- Only Codex does the work: if it is short of quota too, the work stays with Claude.
+- A window shows each command before it runs: refuse, allow once, or allow that same command for the rest of the conversation. No answer in 5 minutes means no.
+- It does not ask for file edits inside the folder, nor for plain reads of it such as `git status`. Files in `.git`, `.codex` and `.claude` are always asked about.
+- **You approve a command, not its effects**: an approved `npm test` can do whatever the project's scripts do, outside the folder too.
 
 ## Cartographer KB (optional)
 

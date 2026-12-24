@@ -18,7 +18,11 @@ const stub = join(home, 'stub.mjs');
 mkdirSync(state);
 writeFileSync(join(home, 'codex.mjs'), `
 import { appendFileSync, readFileSync } from 'node:fs';
-appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2).join(' '), prompt: readFileSync(0, 'utf8') }) + '\\n');
+const args = process.argv.slice(2).join(' ');
+// The app server's input stays open: this one stops at once.
+const server = args.startsWith('app-server');
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, prompt: server ? '' : readFileSync(0, 'utf8') }) + '\\n');
+if (server) { console.error('no app server'); process.exit(3); }
 if (process.env.FAKE_STOP) { console.log('{"type":"thread.started","thread_id":"t1"}'); console.error('codex stopped'); process.exit(3); }
 if (process.env.FAKE_FAIL) { console.error('codex broke'); process.exit(3); }
 console.log('{"type":"thread.started","thread_id":"t1"}\\n{"item":{"type":"agent_message","text":"codex says perché"}}');
@@ -248,4 +252,20 @@ test('agy takes over only when Codex is short too, and Claude keeps the work whe
   quota(16, 19, 19, 19);
   assert.equal(send('make the game ready for production', { FAKE_CHOICE: 'claude', PATH }).decision, undefined);
   assert.equal(calls().length, 0);
+});
+
+test('with `work ask` only Codex takes over, through the app server, and later read-only turns can still read', () => {
+  allowWork();
+  writeFileSync(join(state, 'config.json'), '{"work":"ask"}');
+  quota(16, 19, 90, 90);
+  assert.equal(send('fix the bug in calc.js', { PATH }).decision, undefined);
+  assert.equal(calls().length, 0);
+  quota(16);
+  // It stops before starting a conversation, so no work was begun and Claude answers.
+  assert.match(send('fix the bug in calc.js', { PATH }).systemMessage, /codex failed \(no app server\)/);
+  assert.equal(calls()[0].args, 'app-server');
+  writeFileSync(join(state, 'hook.json'), JSON.stringify({ sessions: { s1: { to: 'codex', s: { cwd: home, id: 't1', write: true, ask: true, asked: true } } } }));
+  writeFileSync(join(state, 'config.json'), '{"work":"off"}');
+  send('and the tests?', { PATH });
+  assert.match(calls()[1].args, /sandbox_mode=read-only.*approval_policy=never/);
 });

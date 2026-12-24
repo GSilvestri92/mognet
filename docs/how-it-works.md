@@ -10,7 +10,7 @@ Details behind the [README](../README.md).
 4. **Quota.** A destination with less than 20% of a window left is replaced by another one; Claude falls back to Claude Sonnet in `agy` (see [RULES.md](../RULES.md)). If no destination has 20% left, mognet uses the one with the most left; with nothing left anywhere, it stops.
 5. **Quota about to expire is used first.** When another suitable destination has a weekly window that resets within 48 hours with at least 50% left, and at least 20% in every window, the request goes there. This applies only when `nimble` was sure and the request changes no files. A request for Gemini can move to Claude, not to Codex. The hook never takes a prompt away from the program it was typed in for this reason.
 
-Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back.
+Claude is called without the other MCP servers and writing tools, which cut a minimal call from about 46,000 to 8,500 tokens; `--full` brings them back. It may search the web and open pages without asking, because nobody could answer the request.
 
 Quota is read from `claude -p /usage`, `codex app-server` (`account/rateLimits/read`) and `agy usage`. No model is called.
 

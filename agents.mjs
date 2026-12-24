@@ -70,7 +70,9 @@ export const agents = {
   async claude(prompt, s, { timeout } = {}) {
     const args = ['-p', '--output-format', 'json', '--permission-mode', s.write ? 'acceptEdits' : 'default'];
     // Without MCP servers and writing tools a call starts about 5 times smaller. --full brings them back.
-    if (!s.full) args.push('--strict-mcp-config', '--tools', `Read,Glob,Grep,WebSearch,WebFetch${s.write ? ',Edit,Write' : ''}`, ...claudeKb());
+    if (!s.full) args.push('--strict-mcp-config', '--tools', `Read,Glob,Grep,WebSearch,WebFetch${s.write ? ',Edit,Write' : ''}`,
+      // Nobody can answer a permission request here: web tools that are not allowed in advance are refused.
+      '--allowedTools', 'WebSearch,WebFetch', ...claudeKb());
     if (s.id) args.push('--resume', modelOrId(s.id));
     if (s.model) args.push('--model', modelOrId(s.model));
     const reply = JSON.parse(await run(bin('claude'), args, { cwd: s.cwd, input: prompt, timeout }));

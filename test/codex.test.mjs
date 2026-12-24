@@ -99,7 +99,7 @@ test('when Codex is short of quota Claude answers a review, but project work and
   const out = send('review this', { FAKE_CHOICE: 'codex' });
   assert.match(out.reason, /^claude says perché\n\n\[mognet: claude - nimble 0\.90; codex has 10% left/);
   assert.equal(calls()[0].command, 'claude');
-  assert.match(calls()[0].args, /--permission-mode default .*--tools Read,Glob,Grep,WebSearch,WebFetch(?!,Edit)/);
+  assert.match(calls()[0].args, /--permission-mode default .*--tools Read,Glob,Grep,WebSearch,WebFetch --allowedTools WebSearch,WebFetch(?!,)/);
   assert.equal(calls()[0].prompt, 'review this');
   for (const env of [{ FAKE_CHOICE: 'claude' }, { FAKE_CHOICE: 'codex', FAKE_SURE: '0.7' }]) {
     forget();

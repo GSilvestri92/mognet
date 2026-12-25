@@ -1,7 +1,7 @@
 // The hook runs as Claude Code runs it: a child process, with a fake Codex CLI and a stubbed local server.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -233,6 +233,9 @@ test('a large conversation resumed after an hour is reported', () => {
   answered(130000, ago(125));
   assert.match(send('go on').systemMessage, /After 2h of pause, the 130k tokens/);
   assert.equal(send('<task-notification>done</task-notification>'), null);
+  answered(200000, ago(125));
+  writeFileSync(transcript, `${readFileSync(transcript, 'utf8')}${JSON.stringify({ type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens: 27000 } })}\n`);
+  assert.equal(send('go on'), null);
   answered(90000, ago(125));
   assert.equal(send('go on'), null);
 });
@@ -284,13 +287,15 @@ test('a handover waits for a prompt of the same agent and project, and expires',
 test('worktrees of a repository share the handover, which names the changed files', () => {
   const repo = join(home, 'repo');
   const tree = join(home, 'tree');
+  const link = join(home, 'link'); // another path to the same repository
   mkdirSync(repo);
+  symlinkSync(repo, link, 'junction');
   const run = (...args) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args], { cwd: repo, stdio: 'ignore' });
   run('init', '-q');
   run('commit', '-q', '--allow-empty', '-m', 'first');
   run('worktree', 'add', '-q', tree);
   writeFileSync(join(repo, 'calc.js'), '');
-  next('new: finish it', { PATH }, 's1', repo);
+  next('new: finish it', { PATH }, 's1', link);
   assert.match(next('go', { PATH }, 's2', tree).hookSpecificOutput.additionalContext, /\?\? calc\.js/);
 });
 

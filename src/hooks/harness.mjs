@@ -32,7 +32,9 @@ function claudeTranscript(path) {
   for (const line of text.split('\n').reverse()) {
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
-    const u = !entry.isSidechain && entry.message?.usage;
+    // Compacted since the last call, whose size no longer counts.
+    if (entry?.subtype === 'compact_boundary') return { answered: true, size: entry.compactMetadata?.postTokens ?? 0 };
+    const u = !entry?.isSidechain && entry?.message?.usage;
     if (u) return { answered: true, at: Date.parse(entry.timestamp), size: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) };
   }
   // A long transcript with no usage in its last part is not a new session.

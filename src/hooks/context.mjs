@@ -1,6 +1,7 @@
 // What a long conversation costs, and how to leave it: a hint when a new one would be cheaper, and the note that
 // `new:` leaves for the next conversation in the same project. No agent is called for either.
 import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { STATE_DIR, folderKey, readJson, writeJson } from '../config.mjs';
 import { isNewTask, isPrivate } from '../routing/classify.mjs';
@@ -15,7 +16,7 @@ const VALID = 3600000; // a note older than this is about something else
 const file = join(STATE_DIR, 'handover.json');
 
 // One hint at most. `at`: when the agent last answered, if its transcript says so.
-export async function contextHint(prompt, session, { size, at, exchange }, { typed }) {
+export async function contextHint({ label }, prompt, session, { size, at, exchange }, { typed }) {
   const step = Math.floor(size / STEP);
   const grown = step > (session.warned ?? 0);
   if (grown) session.warned = step;
@@ -23,7 +24,7 @@ export async function contextHint(prompt, session, { size, at, exchange }, { typ
   const held = `${Math.round(size / 1000)}k tokens`;
   if (typed && size >= LARGE) {
     const idle = Date.now() - at;
-    if (idle > COLD) return `After ${Math.round(idle / 3600000)}h of pause, the ${held} of this conversation are no longer cached and are paid in full again. ${start}`;
+    if (idle > COLD) return `After ${Math.round(idle / 3600000)}h of pause, the ${held} of this conversation are no longer cached: unless ${label} compacts them, they are paid in full again. ${start}`;
     const last = prompt.length >= SHORT && exchange?.()?.prompt;
     if (last && await isNewTask(last, prompt, { timeout: DECISION_TIMEOUT, sure: NEW_TASK })) return `This looks like a new task, and this conversation holds ${held}, read again at every step. ${start}`;
   }
@@ -38,10 +39,13 @@ function git(cwd, ...args) {
   }
 }
 
+// One spelling for a folder that has several: a link, or a short 8.3 name on Windows. Git may answer with another one.
+const real = (path) => { try { return realpathSync.native(path); } catch { return path; } };
+
 // The same for every folder and worktree of a repository. Each agent has its own: a note never changes vendor.
 function keyFor(home, cwd) {
   const common = git(cwd, 'rev-parse', '--git-common-dir');
-  return `${home}|${folderKey(common ? resolve(cwd, common) : cwd)}`;
+  return `${home}|${folderKey(real(common ? resolve(cwd, common) : cwd))}`;
 }
 
 const cut = (text, length) => (text.length > length ? `${text.slice(0, length)}\n[cut here]` : text);

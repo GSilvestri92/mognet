@@ -69,7 +69,7 @@ If the other model fails, Claude answers instead. Private text is not sent to Cl
 
 [context.mjs](../src/hooks/context.mjs) shows at most one hint per prompt, to the user only:
 
-- from 120k tokens, when the last answer is more than an hour old: Claude Code's cache has expired, so that prompt pays for the whole context again;
+- from 120k tokens, when the last answer is more than an hour old: Claude Code's cache has expired, so that prompt pays for the whole context again, unless Claude Code compacts it first;
 - from 120k tokens, when the decision model finds with 0.7 that a prompt of at least 40 characters is a different task from the last one. It gets 3 seconds, and without an answer there is no hint;
 - every further 150k tokens.
 

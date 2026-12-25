@@ -110,7 +110,7 @@ async function main(harness, input) {
     return saveSession(id, session, state.refreshed);
   }
   const { messages, context } = routed.block ? { messages: [], context: '' } : quotaWarnings(harness, cache, seen);
-  const hint = !routed.block && await contextHint(prompt, session, seen, { typed: seen.attended && !harness.ignore.test(prompt) });
+  const hint = !routed.block && await contextHint(harness, prompt, session, seen, { typed: seen.attended && !harness.ignore.test(prompt) });
   if (hint) messages.push(hint);
   if (!routed.block) session.own = true; // the home agent gets this prompt
   // An answer that cannot be saved is still an answer: failing here would send the private text to Gemini.

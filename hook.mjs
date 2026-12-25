@@ -1,7 +1,7 @@
 // The prompt hook of Claude Code (no argument), Codex (`codex`) and Antigravity's CLI (`agy`): what they share. harness.mjs has what differs.
 // It routes a session's first prompt before the harness's own agent, its home, runs: when another destination
 // clearly fits, that one answers and the prompt is blocked with the answer as the reason.
-// It also warns about low quota and large contexts.
+// It also warns about low quota and large contexts, and with `new:` hands the essentials to the next conversation.
 // agy runs it twice for a prompt, because neither of its events is enough (seen in agy 1.6.4):
 // - UserPromptSubmit ('prompt') can keep a prompt out of the conversation, but after 30 seconds agy gives up on the hook
 //   and sends the prompt to Gemini. So it only handles private text, and always answers in time.
@@ -15,10 +15,10 @@ import { RESERVE, STATE_DIR, readJson, writeJson } from './src/config.mjs';
 import { AGENTS, installed } from './src/agents/installed.mjs';
 import { quotaCache, quotaRows, summarize } from './src/routing/availability.mjs';
 import { isPrivate } from './src/routing/classify.mjs';
+import { asksHandover, contextHint, leaveHandover, takeHandover } from './src/hooks/context.mjs';
 import { delegate } from './src/hooks/delegate.mjs';
 import { harnesses } from './src/hooks/harness.mjs';
 
-const LARGE = 150000; // tokens of context; warned again every time it grows by as much
 const PRIVATE_DEADLINE = 25000; // since the start, for private text typed in agy
 const KEPT = 50; // sessions remembered
 const file = join(STATE_DIR, 'hook.json');
@@ -47,7 +47,7 @@ function saveSession(id, session, refreshed) {
   });
 }
 
-function warnings({ home, label, quotaHint }, cache, session, { size, group = '' }) {
+function quotaWarnings({ home, label, quotaHint }, cache, { group = '' }) {
   const messages = [];
   let context = '';
   const lowest = (who, group) => summarize(cache[who]?.rows ?? [], group).left;
@@ -59,12 +59,16 @@ function warnings({ home, label, quotaHint }, cache, session, { size, group = ''
     messages.push(`${group === 'Claude' ? 'Claude in agy' : label} quota: ${own}% left. Elsewhere: ${others}.`);
     context = quotaHint?.(own, others) ?? '';
   }
-  const step = Math.floor(size / LARGE);
-  if (step > (session.warned ?? 0)) {
-    messages.push(`This conversation holds ${Math.round(size / 1000)}k tokens, read again at every step. If this is a new task, /clear first.`);
-    session.warned = step;
-  }
   return { messages, context };
+}
+
+// The note left by `new:` is for the first prompt that the home agent itself gets. With one, the router has no say:
+// the work goes on where it was. Commands, a prompt for another agent and private text leave it for the next one.
+function handedOver(harness, prompt, cwd, session, { answered }) {
+  const kept = prompt.toLowerCase().startsWith(`${harness.prefix ?? harness.home}:`);
+  if (answered || session.own || session.to || /^[/!#<]/.test(prompt) || harness.named.test(prompt) || (!kept && isPrivate(prompt))) return undefined;
+  const context = takeHandover(harness, cwd);
+  return context && { context, note: 'The handover from your earlier conversation was added.' };
 }
 
 async function main(harness, input) {
@@ -80,6 +84,9 @@ async function main(harness, input) {
   const { pending } = session;
   delete session.pending;
   const prompt = step === 'answer' ? pending.prompt : (input.prompt ?? '').trim();
+  if (seen.attended && step !== 'answer' && asksHandover(prompt)) {
+    return harness.write({ block: leaveHandover(harness, prompt, input.cwd, session, seen) }, seen);
+  }
   // From here on, agy must get a refusal in time and even if mognet fails: silence would send the text to Gemini.
   const guarded = step === 'prompt' && (session.hidden || isPrivate(prompt));
   const refuse = (why) => {
@@ -91,7 +98,7 @@ async function main(harness, input) {
   let routed = pending?.routed;
   if (guarded || (step !== 'prompt' && !routed)) {
     try {
-      routed = seen.attended ? await delegate(harness, prompt, input.cwd, session, seen) : {};
+      routed = seen.attended ? (step !== 'prompt' && handedOver(harness, prompt, input.cwd, session, seen)) || await delegate(harness, prompt, input.cwd, session, seen) : {};
     } catch (e) {
       if (guarded) refuse(`mognet failed: ${e.message}`);
       throw e;
@@ -102,7 +109,9 @@ async function main(harness, input) {
     session.pending = { prompt, routed, at: Date.now() };
     return saveSession(id, session, state.refreshed);
   }
-  const { messages, context } = routed.block ? { messages: [], context: '' } : warnings(harness, cache, session, seen);
+  const { messages, context } = routed.block ? { messages: [], context: '' } : quotaWarnings(harness, cache, seen);
+  const hint = !routed.block && await contextHint(harness, prompt, session, seen, { typed: seen.attended && !harness.ignore.test(prompt) });
+  if (hint) messages.push(hint);
   if (!routed.block) session.own = true; // the home agent gets this prompt
   // An answer that cannot be saved is still an answer: failing here would send the private text to Gemini.
   try { saveSession(id, session, state.refreshed); } catch (e) { if (!guarded) throw e; }

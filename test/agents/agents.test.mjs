@@ -79,7 +79,8 @@ test('agent activity is available before the answer and contains only status lab
 test('watch reads ongoing turns from a separate process and filters by folder', { timeout: 5000 }, async (t) => {
   const command = fileURLToPath(new URL('../../mognet.mjs', import.meta.url));
   const monitor = spawn(process.execPath, [command, 'watch'], { cwd: home, windowsHide: true });
-  t.after(() => monitor.kill());
+  const closed = new Promise((resolve) => monitor.once('close', resolve));
+  t.after(() => { monitor.kill(); return closed; }); // it holds the folder that the tests delete at the end
   monitor.stdout.setEncoding('utf8');
   await once(monitor.stdout, 'data');
   const other = runAgent('claude', 'private', { cwd: join(home, 'elsewhere'), model: 'elsewhere' }, { timeout: 3000 });

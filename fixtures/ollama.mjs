@@ -8,5 +8,6 @@ globalThis.fetch = async (url) => {
   }
   if (!process.env.FAKE_CHOICE) throw new Error('no decision model');
   const answers = decision(process.env.FAKE_CHOICE, Number(process.env.FAKE_SURE ?? 0.9), process.env.FAKE_LEVEL);
+  if (process.env.FAKE_FRESH) answers.fresh = { noul: Number(process.env.FAKE_FRESH) };
   return { ok: true, json: async () => ({ answers }) };
 };

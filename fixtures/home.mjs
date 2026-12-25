@@ -3,11 +3,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
+// Windows keeps a folder busy for a moment after the process that used it has ended.
+const remove = (folder) => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
 // Call before importing modules that resolve paths from the user's home.
 // node --test isolates each test file in its own process.
 export function temporaryHome(name) {
   const home = mkdtempSync(join(tmpdir(), 'mognet-' + name + '-'));
-  after(() => rmSync(home, { recursive: true, force: true }));
+  after(() => remove(home));
   process.env.HOME = process.env.USERPROFILE = home;
   delete process.env.CODEX_HOME;
   delete process.env.MOGNET_CHILD;
@@ -28,7 +31,7 @@ export function fakeProgram(folder, name, script, ...args) {
 // A folder where these agents look installed: they only fail. With it alone in PATH, no other agent is found.
 export function installAgents(...names) {
   const folder = mkdtempSync(join(tmpdir(), 'mognet-installed-'));
-  after(() => rmSync(folder, { recursive: true, force: true }));
+  after(() => remove(folder));
   for (const name of names) fakeProgram(folder, name, join(folder, 'missing.mjs'));
   return folder;
 }

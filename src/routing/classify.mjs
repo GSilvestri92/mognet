@@ -100,12 +100,12 @@ export async function classify(prompt, { sure = SURE, timeout, home: typedIn } =
 }
 
 // Asked on follow-ups, only to suggest a clean start: the conversation is never switched by itself.
-export async function isNewTask(previous, next) {
+export async function isNewTask(previous, next, { timeout, sure = 0.85 } = {}) {
   try {
     const answers = await decide({ previous_request: previous, next_request: next }, {
       fresh: { type: 'noul', instructions: 'Is next_request a different task that does not need anything from previous_request?' },
-    });
-    return answers.fresh.noul >= 0.85;
+    }, timeout);
+    return answers.fresh.noul >= sure;
   } catch {
     return false;
   }
